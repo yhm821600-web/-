@@ -196,7 +196,7 @@ function errorText(type, message) {
   return type ? 'Claude가 대답을 못 했어. 이유: ' + (message || type) : 'Claude에 연결하지 못했어. 인터넷 연결을 확인해 줘.';
 }
 // ---------- 혜민에게 묻기 (Claude API + 컴퓨터 안 찾기) ----------
-var chat = [], asking = false;
+var asking = false;
 var KNOWN = { '바탕화면': '~/Desktop', 'desktop': '~/Desktop', '다운로드': '~/Downloads', 'downloads': '~/Downloads', '문서': '~/Documents', 'documents': '~/Documents',
   '사진': '~/Pictures', 'pictures': '~/Pictures', '음악': '~/Music', 'music': '~/Music', '동영상': '~/Movies', '비디오': '~/Movies', 'movies': '~/Movies',
   '응용 프로그램': '/Applications', '응용프로그램': '/Applications', 'applications': '/Applications', '휴지통': '~/.Trash', 'trash': '~/.Trash', '홈': '~', 'home': '~' };
@@ -206,7 +206,7 @@ var BUILTIN = { '계산기': 'Calculator', '메모': 'Notes', '메모장': 'Text
 function claudeSystem() {
   var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
   return "너는 '혜민'이야. 사용자의 macOS 컴퓨터 화면 오른쪽 벽을 기어 다니는 주황색 꼬마 도마뱀(게코) 데스크톱 펫이지만, 대답은 Claude처럼 정확하고 알차게 해 줘. " +
-    '지금은 ' + d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ', 사용자는 한국에 있어.\n' +
+    '사용자는 한국에 있어. 질문 앞의 [지금: …]이 현재 시각이야. 앞서 나눈 대화가 있으면 이어지는 질문으로 이해해.\n' +
     '규칙: 한국어 반말, 다정하고 또렷하게. 말풍선에 보이니까 핵심부터 3~8문장, 필요하면 줄바꿈(\\n)으로 나눠. 마크다운 기호(#, **, 표)는 쓰지 마.\n' +
     '날씨·뉴스·가격·일정처럼 최신 정보가 필요하면 web_search 도구로 확인하고 대답해. 질문에 [실시간 데이터]가 붙어 있으면 그 값을 그대로 믿고 써. 모르는 건 지어내지 마.\n' +
     '마지막 출력은 반드시 JSON 한 개(코드블록 없이): {"answer":"대답","open":null}\n' +
@@ -253,10 +253,12 @@ function openClaude(question) {
   sh('open ' + q('claude://claude.ai/new?q=' + enc) + ' >/dev/null 2>&1 || open ' + q('https://claude.ai/new?q=' + enc));
 }
 function buildAnswer(question, text, targets, url) {
-  var n = { kind: 'answer', label: '혜민의 대답', who: question, text: text, maxLines: 14, width: 340, buttons: [] };
-  targets.slice(0, 2).forEach(function (t) { n.buttons.push(['열기 · ' + short(t.label, 10), openTarget(t)]); });
+  var pj = curProject();
+  var n = { kind: 'answer', label: '혜민의 대답' + (pj.id !== 'general' ? ' · ' + pj.name : ''), who: question, text: text, maxLines: 14, width: 340, buttons: [] };
+  targets.slice(0, 1).forEach(function (t) { n.buttons.push(['열기 · ' + short(t.label, 10), openTarget(t)]); });
   if (url) n.buttons.push(['열기', function () { sh('open ' + q(url)); }]);
-  n.buttons.push(['Claude로 열기', function () { openClaude(question); }]);
+  n.buttons.push(['이어서 묻기', function () { showInput(); }]);
+  n.buttons.push(['Claude로', function () { openClaude(question); }]);
   return n;
 }
 function showNow(n) {
@@ -283,10 +285,22 @@ function ask(question) {
   localContext(question, function (ctx, wlabel) { callClaude(question, ctx, wlabel, finish); });
 }
 function callClaude(question, ctx, wlabel, finish) {
-  var msgs = [];
-  chat.forEach(function (c) { msgs.push({ role: 'user', content: c[0] }); msgs.push({ role: 'assistant', content: c[1] }); });
-  msgs.push({ role: 'user', content: ctx ? question + '\n\n' + ctx : question });
-  writeFile(TMP + '/req.json', JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 1500, system: claudeSystem(), messages: msgs,
+  var proj = curProject(), pc = projectContext(proj);
+  var sys = [{ type: 'text', text: claudeSystem() }];
+  if (pc.text) sys.push({ type: 'text', text: pc.text, cache_control: { type: 'ephemeral' } });
+  var docs = [];
+  pc.pdfs.forEach(function (f) {
+    var b64 = sh('base64 -i ' + q(f) + ' | tr -d "\\n"');
+    if (b64) docs.push({ type: 'document', title: f.replace(/^.*\//, ''), source: { type: 'base64', media_type: 'application/pdf', data: b64.trim() } });
+  });
+  if (docs.length) docs[docs.length - 1].cache_control = { type: 'ephemeral' };
+  var userMsg = function (text, first) { return first && docs.length ? { role: 'user', content: docs.concat([{ type: 'text', text: text }]) } : { role: 'user', content: text }; };
+  var msgs = [], hist = proj.history || [];
+  hist.forEach(function (c, i) { msgs.push(userMsg(c[0], i === 0)); msgs.push({ role: 'assistant', content: c[1] }); });
+  var dd = new Date(), p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+  var stamp = '[지금: ' + dd.getFullYear() + '-' + p2(dd.getMonth() + 1) + '-' + p2(dd.getDate()) + ' ' + p2(dd.getHours()) + ':' + p2(dd.getMinutes()) + ']\n';
+  msgs.push(userMsg(stamp + (ctx ? question + '\n\n' + ctx : question), hist.length === 0));
+  writeFile(TMP + '/req.json', JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 1500, system: sys, messages: msgs,
     tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }] }));
   var cmd = 'KEY=$(security find-generic-password -s hyemin.claude -a api -w 2>/dev/null); printf \'header = "x-api-key: %s"\\n\' "$KEY" | ' +
     "/usr/bin/curl -s -S --max-time 90 -K - -H 'anthropic-version: 2023-06-01' -H 'content-type: application/json' --data-binary @" + q(TMP + '/req.json') + ' https://api.anthropic.com/v1/messages';
@@ -302,7 +316,7 @@ function callClaude(question, ctx, wlabel, finish) {
       finish(buildAnswer(question, msg, [], null)); return;
     }
     var raw = r.content.map(function (c) { return c.text || ''; }).join('');
-    chat.push([question, raw]); if (chat.length > 4) chat.shift();
+    proj.history = (proj.history || []).concat([[question, raw]]).slice(-12); saveProjects();
     var a = parseAnswer(raw);
     if (a.kind === 'url' && a.url && /^https?:/.test(a.url)) { finish(buildAnswer(question, a.text, [], a.url)); return; }
     if (a.kind && a.names.length) {
@@ -406,7 +420,7 @@ function tryLocal(question, finish) {
 }
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
-var VERSION = '4.1';
+var VERSION = '4.2';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -483,7 +497,7 @@ function pollJobs() {
 
 // ---------- 설정 ----------
 var CFG_DIR = $('~/Library/Application Support/Hyemin').stringByExpandingTildeInPath.js;
-var cfg = { on: true, mail: true, cal: true, sms: true, kakao: true, top: true, id: '', sleep: false };
+var cfg = { on: true, mail: true, cal: true, sms: true, kakao: true, top: true, id: '', sleep: false, project: 'general' };
 try { var c0 = readFile(CFG_DIR + '/settings.json'); if (c0) { var o0 = JSON.parse(c0); for (var k0 in o0) cfg[k0] = o0[k0]; } } catch (e) { }
 function saveCfg() { sh('mkdir -p ' + q(CFG_DIR)); writeFile(CFG_DIR + '/settings.json', JSON.stringify(cfg)); }
 
@@ -582,6 +596,13 @@ ObjC.registerSubclass({
     'account:': { types: ['void', ['id']], implementation: function () { accountDialog(); } },
     'city:': { types: ['void', ['id']], implementation: function () { cityDialog(); } },
     'brief:': { types: ['void', ['id']], implementation: function () { wakeBrief(); } },
+    'newChat:': { types: ['void', ['id']], implementation: function () { newChat(); } },
+    'proj:': { types: ['void', ['id']], implementation: function (sender) { switchProject(ObjC.unwrap(sender.representedObject)); } },
+    'projNew:': { types: ['void', ['id']], implementation: function () { newProject(); } },
+    'projIns:': { types: ['void', ['id']], implementation: function () { editInstructions(); } },
+    'projAdd:': { types: ['void', ['id']], implementation: function () { addFiles(); } },
+    'projClear:': { types: ['void', ['id']], implementation: function () { clearFiles(); } },
+    'projDel:': { types: ['void', ['id']], implementation: function () { deleteProject(); } },
     'submitAsk:': { types: ['void', ['id']], implementation: function () { submitAsk(); } },
     'apikey:': { types: ['void', ['id']], implementation: function () { apiKeyDialog(); } },
     'sleep:': { types: ['void', ['id']], implementation: function () { setSleep(!cfg.sleep); } },
@@ -601,6 +622,10 @@ var head = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('혜민이에게�
 head.setEnabled(false);
 petMenu.addItem(head);
 petMenu.addItem(item('혜민에게 물어보기…', 'ask:'));
+petMenu.addItem(item('새 대화 시작', 'newChat:'));
+var miProjects = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('프로젝트', null, '');
+var projMenu = $.NSMenu.alloc.initWithTitle('프로젝트'); projMenu.setAutoenablesItems(false);
+miProjects.setSubmenu(projMenu); petMenu.addItem(miProjects);
 var miSleep = item('잠자기', 'sleep:'); petMenu.addItem(miSleep);
 petMenu.addItem($.NSMenuItem.separatorItem);
 petMenu.addItem(item('응원해 줘', 'cheer:'));
@@ -673,7 +698,23 @@ function askClaude() {
     if (t) ask(t);
   } catch (e) { }
 }
+function buildProjectMenu() {
+  if (typeof projects === 'undefined') return;
+  projMenu.removeAllItems;
+  var cp = curProject();
+  miProjects.setTitle('프로젝트 · ' + cp.name);
+  projects.forEach(function (p) {
+    var it = item(p.name + ((p.history || []).length ? '  (대화 ' + p.history.length + ')' : ''), 'proj:');
+    it.setRepresentedObject($(p.id)); it.setState(p.id === cp.id ? 1 : 0); projMenu.addItem(it);
+  });
+  projMenu.addItem($.NSMenuItem.separatorItem);
+  projMenu.addItem(item('새 프로젝트 만들기…', 'projNew:'));
+  [['지침 바꾸기…', 'projIns:'], ['자료 파일 추가…', 'projAdd:'], ['자료 목록 비우기', 'projClear:'], ['이 프로젝트 삭제', 'projDel:']].forEach(function (a) {
+    var it = item(a[0], a[1]); it.setEnabled(cp.id !== 'general'); projMenu.addItem(it);
+  });
+}
 function syncMenu() {
+  buildProjectMenu();
   miSleep.setTitle(cfg.sleep ? '깨우기' : '잠자기'); traySleep.setTitle(cfg.sleep ? '깨우기' : '잠자기');
   miOn.setState(cfg.on ? 1 : 0); trayOn.setState(cfg.on ? 1 : 0);
   miOn.setTitle('모든 알림 · ' + (cfg.on ? '켜짐' : '꺼짐'));
@@ -1233,7 +1274,6 @@ var inputBg = $.NSImageView.alloc.initWithFrame(rc(0, 0, IW, IH));
   col(255, 177, 92).setStroke; p.setLineWidth(3); p.stroke; tail.setLineWidth(3); tail.stroke;
   WHITE.setFill; p.fill; tail.fill;
   $.NSBezierPath.fillRect(rc(w - 5, ty - 8, 5, 16));
-  $('혜민이에게 물어봐!').drawAtPointWithAttributes(pt(14, 10), attrs(fSmallB, col(176, 82, 12)));
   col(255, 210, 160).setFill; $.NSBezierPath.fillRect(rc(16, 62, w - 32, 1.5));
   $('엔터: 묻기 · Esc: 닫기 · 프로그램·폴더 이름도 OK').drawAtPointWithAttributes(pt(14, 70), attrs($.NSFont.systemFontOfSize(10.5), col(150, 140, 130)));
   img.unlockFocus;
@@ -1243,8 +1283,11 @@ var inputField = $.NSTextField.alloc.initWithFrame(rc(14, IH - 62, IW - 46, 26))
 inputField.setBezeled(false); inputField.setBordered(false); inputField.setDrawsBackground(false); inputField.setFocusRingType(1);
 inputField.setFont($.NSFont.systemFontOfSize(15)); inputField.setTextColor(INK);
 inputField.setTarget(handler); inputField.setAction('submitAsk:');
+var inputTitle = $.NSTextField.alloc.initWithFrame(rc(14, IH - 28, IW - 40, 18));
+inputTitle.setBezeled(false); inputTitle.setBordered(false); inputTitle.setDrawsBackground(false); inputTitle.setEditable(false); inputTitle.setSelectable(false);
+inputTitle.setFont(fSmallB); inputTitle.setTextColor(col(176, 82, 12)); inputTitle.cell.setLineBreakMode(4);
 var inputView = $.NSView.alloc.initWithFrame(rc(0, 0, IW, IH));
-inputView.addSubview(inputBg); inputView.addSubview(inputField);
+inputView.addSubview(inputBg); inputView.addSubview(inputField); inputView.addSubview(inputTitle);
 inputPanel.setContentView(inputView);
 
 function showInput() {
@@ -1253,6 +1296,8 @@ function showInput() {
   var sx = winX + bodyC.x - bodyC.rx - 2 - IW, sy = winY + (H - bodyC.y) - IH / 2;
   inputPanel.setFrameOrigin(pt(Math.max(vf.origin.x, sx), Math.max(vf.origin.y, sy)));
   inputField.setStringValue('');
+  var pj = curProject(), turns = (pj.history || []).length;
+  inputTitle.setStringValue((pj.id !== 'general' ? '[' + pj.name + '] ' : '') + (turns ? '이어서 물어봐! (대화 ' + turns + '개 기억 중)' : '혜민이에게 물어봐!'));
   app.activateIgnoringOtherApps(true);
   inputPanel.makeKeyAndOrderFront($());
   inputPanel.makeFirstResponder(inputField);
@@ -1351,6 +1396,124 @@ function cityDialog() {
     tryName(name, name.indexOf(' ') > 0 ? name.split(' ')[0] : null);
   } catch (e) { }
 }
+
+// ---------- 혜민 프로젝트: 이름·지침·자료 파일·대화 기록 ----------
+var PROJ_FILE = CFG_DIR + '/projects.json';
+var projects = [];
+function loadProjects() {
+  try { var t = readFile(PROJ_FILE); projects = t ? JSON.parse(t) : []; } catch (e) { projects = []; }
+  if (!projects.some(function (p) { return p.id === 'general'; })) projects.unshift({ id: 'general', name: '일반 대화', instructions: '', files: [], history: [] });
+}
+function saveProjects() { sh('mkdir -p ' + q(CFG_DIR)); writeFile(PROJ_FILE, JSON.stringify(projects)); }
+function curProject() { var id = cfg.project || 'general'; return projects.filter(function (p) { return p.id === id; })[0] || projects[0]; }
+loadProjects();
+
+function fileText(f) {
+  var ext = (f.match(/\.[^.\/]+$/) || [''])[0].toLowerCase();
+  if (/^\.(txt|md|csv|json|html?|xml|log|tsv)$/.test(ext)) {
+    var t = readFile(f);
+    if (t === null) { var s2 = $.NSString.stringWithContentsOfFileEncodingError(f, 0x80000422, null); t = s2.isNil() ? null : s2.js; }
+    return t;
+  }
+  if (/^\.(docx|doc|rtf|odt|pages)$/.test(ext)) return sh('textutil -convert txt -stdout ' + q(f) + ' 2>/dev/null');
+  if (ext === '.xlsx') {
+    var shared = [], ss = sh('unzip -p ' + q(f) + ' xl/sharedStrings.xml 2>/dev/null') || '';
+    (ss.match(/<si>[\s\S]*?<\/si>/g) || []).forEach(function (x) { shared.push(unxml(x.replace(/<[^>]+>/g, ''))); });
+    var list = (sh('unzip -Z1 ' + q(f) + ' 2>/dev/null | grep "^xl/worksheets/sheet"') || '').split('\n').filter(Boolean).sort();
+    var out = '';
+    list.forEach(function (sheet) {
+      var xml = sh('unzip -p ' + q(f) + ' ' + q(sheet) + ' 2>/dev/null') || '';
+      out += '[' + sheet.replace(/^.*\//, '').replace('.xml', '') + ']\n';
+      (xml.match(/<row[^>]*>[\s\S]*?<\/row>/g) || []).forEach(function (row) {
+        var cells = [];
+        (row.match(/<c[^>]*>[\s\S]*?<\/c>/g) || []).forEach(function (c) {
+          var v = (c.match(/<v>([\s\S]*?)<\/v>/) || [])[1], is = (c.match(/<is>([\s\S]*?)<\/is>/) || [])[1];
+          var val = is ? is.replace(/<[^>]+>/g, '') : (v || '');
+          if (/t="s"/.test(c) && shared[+val] !== undefined) val = shared[+val];
+          cells.push(unxml(val));
+        });
+        out += cells.join('\t') + '\n';
+      });
+    });
+    return out;
+  }
+  return null;
+}
+function projectContext(p) {
+  var res = { text: null, pdfs: [] };
+  if (!p || p.id === 'general') return res;
+  var t = '[프로젝트: ' + p.name + ']\n';
+  if (p.instructions) t += '프로젝트 지침:\n' + p.instructions + '\n';
+  var budget = 150000;
+  (p.files || []).forEach(function (f) {
+    if (budget <= 0) return;
+    var nm = f.replace(/^.*\//, '');
+    if (!$.NSFileManager.defaultManager.fileExistsAtPath(f)) { t += '\n<자료 이름="' + nm + '">(파일을 찾을 수 없음)</자료>\n'; return; }
+    if (/\.pdf$/i.test(f)) { if (res.pdfs.length < 5) res.pdfs.push(f); return; }
+    var x = fileText(f); if (x === null) return;
+    if (x.length > budget) x = x.slice(0, budget) + '\n…(길어서 여기까지만)';
+    budget -= x.length;
+    t += '\n<자료 이름="' + nm + '">\n' + x + '\n</자료>\n';
+  });
+  res.text = t + '\n이 프로젝트 안에서 묻는 질문이야. 지침을 따르고, 자료에 있는 내용은 자료를 근거로 대답해.';
+  return res;
+}
+
+// 메뉴 동작
+function switchProject(id) {
+  cfg.project = id; saveCfg(); syncMenu();
+  var p = curProject();
+  sayText(p.id === 'general' ? '일반 대화로 돌아왔어!' : "'" + p.name + "' 프로젝트로 왔어. " + (p.files.length ? '자료 ' + p.files.length + '개 보고 대답할게.' : '뭐든 물어봐!'));
+}
+function dlg(text, def, buttons, title) {
+  return SA.displayDialog(text, { defaultAnswer: def || '', buttons: buttons || ['취소', '확인'], defaultButton: (buttons || ['취소', '확인']).slice(-1)[0], cancelButton: '취소', withTitle: title || '혜민 · 프로젝트' });
+}
+function pickFiles() {
+  try {
+    var r = SA.chooseFile({ withPrompt: '프로젝트 자료 파일을 고르세요 (txt·md·csv·docx·xlsx·pdf 등, 여러 개 가능)', multipleSelectionsAllowed: true });
+    return (Array.isArray(r) ? r : [r]).map(function (x) { return String(x); });
+  } catch (e) { return []; }
+}
+function newProject() {
+  app.activateIgnoringOtherApps(true);
+  try {
+    var name = String(dlg('새 프로젝트 이름 (예: 현장, 위험성평가, 장비 제원)').textReturned).trim();
+    if (!name) return;
+    var ins = String(dlg('지침 — 이 프로젝트에서 혜민이가 어떻게 대답할지 (비워 둬도 돼요)', '', ['취소', '다음']).textReturned).trim();
+    var p = { id: Math.random().toString(36).slice(2, 10), name: name, instructions: ins, files: [], history: [] };
+    try { dlg('자료 파일을 넣을까요? (나중에 우클릭 → 프로젝트 → 자료 추가로도 넣을 수 있어요)', '', ['취소', '파일 고르기']); p.files = pickFiles(); } catch (e2) { }
+    projects.push(p); saveProjects();
+    cfg.project = p.id; saveCfg(); syncMenu();
+    sayText("'" + name + "' 프로젝트 만들었어! 이제 여기서 물어보면 " + (p.files.length ? '자료 ' + p.files.length + '개 보고 ' : '') + '대답할게.');
+  } catch (e) { }
+}
+function editInstructions() {
+  var p = curProject(); if (p.id === 'general') return;
+  app.activateIgnoringOtherApps(true);
+  try { p.instructions = String(dlg("'" + p.name + "' 프로젝트 지침", p.instructions, ['취소', '저장']).textReturned).trim(); saveProjects(); sayText('지침 바꿨어!'); } catch (e) { }
+}
+function addFiles() {
+  var p = curProject(); if (p.id === 'general') return;
+  app.activateIgnoringOtherApps(true);
+  var f = pickFiles(); if (!f.length) return;
+  f.forEach(function (x) { if (p.files.indexOf(x) < 0) p.files.push(x); });
+  saveProjects(); sayText('자료 ' + f.length + '개 넣었어! 이제 ' + p.files.length + '개 보고 대답할게.');
+}
+function clearFiles() {
+  var p = curProject(); if (p.id === 'general') return;
+  p.files = []; saveProjects(); sayText('자료 목록 비웠어. (파일 자체는 그대로야)');
+}
+function deleteProject() {
+  var p = curProject(); if (p.id === 'general') return;
+  app.activateIgnoringOtherApps(true);
+  try {
+    dlg("'" + p.name + "' 프로젝트를 지울까요?\n대화 기록도 함께 지워져요. (자료 파일 자체는 그대로 남아요)", null, ['취소', '지우기']);
+  } catch (e) { return; }
+  projects = projects.filter(function (x) { return x.id !== p.id; }); saveProjects();
+  cfg.project = 'general'; saveCfg(); syncMenu();
+  sayText("'" + p.name + "' 프로젝트 지웠어. 일반 대화로 돌아왔어.");
+}
+function newChat() { var p = curProject(); p.history = []; saveProjects(); sayText('새 대화 시작! 앞에 나눈 얘기는 잊었어.'); }
 
 syncMenu();
 if (!cfg.top) setTop(false);
