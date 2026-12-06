@@ -1,0 +1,4 @@
+4.1
+win d1e46293f3b58da7c0abcedcffeda3a97aabbdcbf8a66e6711240fd1dd90bc16
+mac 9668dcf38f51b9019a3867f48744f1c5164aad6ddb3bdbc2bdf3820ffc0f7528
+note Claude처럼 대답!

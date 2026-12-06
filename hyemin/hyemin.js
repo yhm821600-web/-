@@ -1,0 +1,1373 @@
+ObjC.import('Cocoa');
+function hyeminMain() {
+// ---------- 혜민 알림 파서 (메일·캘린더·알림센터) ----------
+// decodeB64(b64, charset) 는 실행 환경이 제공 (macOS: NSData/NSString)
+var B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+function bytesToB64(b) {
+  var s = '', i;
+  for (i = 0; i + 2 < b.length; i += 3) s += B64[b[i] >> 2] + B64[((b[i] & 3) << 4) | (b[i + 1] >> 4)] + B64[((b[i + 1] & 15) << 2) | (b[i + 2] >> 6)] + B64[b[i + 2] & 63];
+  if (b.length - i === 1) s += B64[b[i] >> 2] + B64[(b[i] & 3) << 4] + '==';
+  else if (b.length - i === 2) s += B64[b[i] >> 2] + B64[((b[i] & 3) << 4) | (b[i + 1] >> 4)] + B64[(b[i + 1] & 15) << 2] + '=';
+  return s;
+}
+function decodeMime(s) {
+  s = String(s || '').replace(/(\?=)\s+(=\?)/g, '$1$2');
+  return s.replace(/=\?([^?]+)\?([BbQq])\?([^?]*)\?=/g, function (m, cs, enc, txt) {
+    try {
+      var b64 = txt;
+      if (enc.toUpperCase() === 'Q') {
+        var bytes = [], t = txt.replace(/_/g, ' ');
+        for (var i = 0; i < t.length; i++) {
+          if (t[i] === '=' && i + 2 < t.length) { bytes.push(parseInt(t.substr(i + 1, 2), 16)); i += 2; }
+          else bytes.push(t.charCodeAt(i) & 255);
+        }
+        b64 = bytesToB64(bytes);
+      }
+      var out = decodeB64(b64, cs);
+      return out === null ? m : out;
+    } catch (e) { return m; }
+  });
+}
+function senderName(from) {
+  from = decodeMime(from).trim();
+  var m = from.match(/^"?([^"<]*?)"?\s*<([^>]+)>/);
+  if (m) return m[1].trim() || m[2];
+  return from;
+}
+function imapSearch(raw) {
+  var m = String(raw || '').match(/\* SEARCH([\d ]*)/);
+  return m ? m[1].trim().split(/\s+/).filter(Boolean).map(Number) : [];
+}
+function imapHeaders(raw) {
+  raw = String(raw || '').replace(/\r?\n[ \t]+/g, ' ');
+  var out = [];
+  raw.split(/^\* \d+ FETCH/m).forEach(function (blk) {
+    var f = blk.match(/^From:\s*(.*?)\r?$/im), s = blk.match(/^Subject:\s*(.*?)\r?$/im);
+    if (!f && !s) return;
+    out.push([senderName(f ? f[1] : ''), s ? decodeMime(s[1].trim()) : '(제목 없음)']);
+  });
+  return out;
+}
+function unxml(s) {
+  return String(s).replace(/&(#x?[0-9a-fA-F]+|amp|lt|gt|quot|apos);/g, function (m, v) {
+    var map = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+    if (map[v]) return map[v];
+    return String.fromCharCode(v[1] === 'x' ? parseInt(v.slice(2), 16) : parseInt(v.slice(1), 10));
+  });
+}
+function hrefsIn(xml, inside) {
+  var out = [], re = new RegExp('<(?:\\w+:)?' + inside + '[^>]*>([\\s\\S]*?)</(?:\\w+:)?' + inside + '>', 'g'), m;
+  while ((m = re.exec(xml || ''))) {
+    var hr = /<(?:\w+:)?href[^>]*>([^<]+)<\/(?:\w+:)?href>/g, h;
+    while ((h = hr.exec(m[1]))) out.push(unxml(h[1].trim()));
+  }
+  return out;
+}
+function calendarsIn(xml) {
+  var out = [], re = /<(?:\w+:)?response[\s>][\s\S]*?<\/(?:\w+:)?response>/g, m;
+  while ((m = re.exec(xml || ''))) {
+    var rt = m[0].match(/<(?:\w+:)?resourcetype[^>]*>([\s\S]*?)<\/(?:\w+:)?resourcetype>/);
+    if (!rt || !/<(?:\w+:)?calendar[\s\/>]/.test(rt[1])) continue;
+    var h = m[0].match(/<(?:\w+:)?href[^>]*>([^<]+)<\/(?:\w+:)?href>/);
+    if (h) out.push(unxml(h[1].trim()));
+  }
+  return out;
+}
+function eventsIn(xml) {
+  var out = [], re = /<(?:\w+:)?calendar-data[^>]*>([\s\S]*?)<\/(?:\w+:)?calendar-data>/g, d;
+  while ((d = re.exec(xml || ''))) {
+    var ics = unxml(d[1]);
+    if (ics.indexOf('<![CDATA[') === 0) ics = ics.slice(9, -3);
+    ics = ics.replace(/\r?\n[ \t]/g, '');
+    var vr = /BEGIN:VEVENT([\s\S]*?)END:VEVENT/g, v;
+    while ((v = vr.exec(ics))) {
+      var b = v[1];
+      var prop = function (n) { return b.match(new RegExp('^' + n + '((?:;[^:\\r\\n]*)?):(.*?)\\r?$', 'm')); };
+      var ds = prop('DTSTART'); if (!ds) continue;
+      var val = ds[2].trim(), ev = { allDay: false }, n = val.match(/^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)(Z?))?/);
+      if (!n) continue;
+      if (!n[4]) { ev.allDay = true; ev.start = new Date(+n[1], n[2] - 1, +n[3]); }
+      else if (n[7]) ev.start = new Date(Date.UTC(+n[1], n[2] - 1, +n[3], +n[4], +n[5], +n[6]));
+      else ev.start = new Date(+n[1], n[2] - 1, +n[3], +n[4], +n[5], +n[6]);
+      var su = prop('SUMMARY'), uid = prop('UID'), org = prop('ORGANIZER');
+      ev.title = su ? su[2].replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\n/g, ' ').trim() : '(제목 없음)';
+      ev.key = (uid ? uid[2].trim() : ev.title) + '|' + val;
+      if (org) { var cn = org[1].match(/CN="?([^";:]+)/); if (cn) ev.who = cn[1]; }
+      out.push(ev);
+    }
+  }
+  return out;
+}
+function whenText(t) {
+  var today = new Date(); today.setHours(0, 0, 0, 0);
+  var day = new Date(t); day.setHours(0, 0, 0, 0);
+  var diff = Math.round((day - today) / 864e5);
+  var p = function (n) { return (n < 10 ? '0' : '') + n; };
+  return (diff === 0 ? '오늘' : diff === 1 ? '내일' : (t.getMonth() + 1) + '월 ' + t.getDate() + '일') + ' ' + p(t.getHours()) + ':' + p(t.getMinutes());
+}
+// plutil -p 출력 묶음 → 알림 목록
+function notifRecords(raw) {
+  var out = [];
+  String(raw || '').split(/^@@REC /m).forEach(function (blk) {
+    var head = blk.match(/^(\d+) (\S+)/); if (!head) return;
+    var r = { id: +head[1], app: head[2] };
+    var re = /"(titl|subt|body)" => "((?:[^"\\]|\\.)*)"/g, m;
+    while ((m = re.exec(blk))) r[m[1]] = m[2].replace(/\\"/g, '"').replace(/\\n/g, ' ').replace(/\\\\/g, '\\');
+    out.push(r);
+  });
+  return out;
+}
+// ---------- 혜민에게 묻기: 모델 출력 해석 ----------
+function parseAnswer(text) {
+  var a = { text: String(text || '').trim(), kind: null, names: [], url: null };
+  var m = String(text || '').match(/\{[\s\S]*\}/);
+  if (!m) return a;
+  try {
+    var o = JSON.parse(m[0]);
+    if (o.answer) a.text = String(o.answer).trim();
+    if (o.open && typeof o.open === 'object') {
+      a.kind = o.open.kind || null;
+      if (Array.isArray(o.open.names)) a.names = o.open.names.map(String);
+      if (o.open.url) a.url = String(o.open.url);
+    }
+  } catch (e) { }
+  return a;
+}
+function guessNames(q) {
+  var kind = /폴더/.test(q) ? 'folder' : /파일/.test(q) ? 'file' : /프로그램|앱|실행/.test(q) ? 'app' : 'any';
+  var t = q.replace(/(좀|를|을|에서|에|폴더|파일|프로그램|앱|실행해\s*줘|실행해|실행|열어\s*줘|열어|켜\s*줘|켜|찾아\s*줘|찾아|보여\s*줘|어디\s*있어|어디야|해\s*줘|줘|\?|!|\.|요$)/g, ' ');
+  var parts = t.split(/\s+/).filter(function (w) { return w.length >= 2; });
+  var all = parts.length > 1 ? [parts.join(' ')].concat(parts) : parts;
+  return { kind: kind, names: all };
+}
+// ---------- 깨우기 브리핑: 날씨·증시 ----------
+function wmoText(c) {
+  if (c === 0) return '맑음'; if (c <= 2) return '구름 조금'; if (c === 3) return '흐림'; if (c === 45 || c === 48) return '안개';
+  if (c >= 51 && c <= 57) return '이슬비'; if (c >= 61 && c <= 67) return '비'; if (c >= 71 && c <= 77) return '눈';
+  if (c >= 80 && c <= 82) return '소나기'; if (c >= 85 && c <= 86) return '눈 소나기'; if (c >= 95) return '뇌우'; return '날씨';
+}
+function weatherLines(json, place) {
+  try {
+    var r = JSON.parse(json), cu = r.current, d = r.daily;
+    var pp = d.precipitation_probability_max && d.precipitation_probability_max[0];
+    return [place + ' · ' + wmoText(cu.weather_code) + ' ' + Math.round(cu.temperature_2m) + '°',
+      '최고 ' + Math.round(d.temperature_2m_max[0]) + '° / 최저 ' + Math.round(d.temperature_2m_min[0]) + '°' + (pp != null ? ' · 비 올 확률 ' + Math.round(pp) + '%' : '')];
+  } catch (e) { return null; }
+}
+function arrowPct(r) { return (r > 0 ? '▲' : r < 0 ? '▼' : '-') + Math.abs(r).toFixed(2) + '%'; }
+function naverIndex(json, label) {
+  if (!json) return null;
+  var p = json.match(/"closePrice"\s*:\s*"([^"]+)"/), r = json.match(/"fluctuationsRatio"\s*:\s*"?(-?[0-9.]+)/);
+  if (!p || !r) return null;
+  var rr = parseFloat(r[1]);
+  if (/"compareToPreviousPrice"\s*:\s*\{[^}]*"name"\s*:\s*"(FALLING|LOWER_LIMIT)"/.test(json) && rr > 0) rr = -rr;
+  return label + ' ' + p[1] + ' ' + arrowPct(rr);
+}
+function yahooIndex(json, label) {
+  if (!json) return null;
+  var p = json.match(/"regularMarketPrice"\s*:\s*([0-9.]+)/), c = json.match(/"chartPreviousClose"\s*:\s*([0-9.]+)/);
+  if (!p || !c || +c[1] <= 0) return null;
+  var price = +p[1], prev = +c[1];
+  return label + ' ' + price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + arrowPct((price - prev) / prev * 100);
+}
+function marketOpen() { var n = new Date(), d = n.getDay(), m = n.getHours() * 60 + n.getMinutes(); return d > 0 && d < 6 && m >= 540 && m <= 930; }
+function weatherDay(json, place, day) {
+  try {
+    var r = JSON.parse(json), d = r.daily;
+    var pp = d.precipitation_probability_max ? d.precipitation_probability_max[day] : null;
+    var rain = pp != null ? ' · 비 올 확률 ' + Math.round(pp) + '%' : '';
+    var hi = Math.round(d.temperature_2m_max[day]), lo = Math.round(d.temperature_2m_min[day]);
+    if (day === 0) return [place + ' 지금 · ' + wmoText(r.current.weather_code) + ' ' + Math.round(r.current.temperature_2m) + '°', '오늘 최고 ' + hi + '° / 최저 ' + lo + '°' + rain];
+    return [place + ' 내일 · ' + wmoText(d.weather_code[day]), '최고 ' + hi + '° / 최저 ' + lo + '°' + rain];
+  } catch (e) { return null; }
+}
+function weatherPlace(q) {
+  var p = q.replace(/(오늘|내일|지금|현재|날씨|기온|온도|어때요|어때|어떄|알려\s*줘|알려|좀|우산|챙겨야\s*해|필요해|비\s*와|눈\s*와|[?!.,~])/g, ' ');
+  return p.replace(/\s+/g, ' ').trim().replace(/(은|는|의|에)$/, '').trim();
+}
+function errorText(type, message) {
+  var m = String(message || '').toLowerCase();
+  if (m.indexOf('credit balance') >= 0) return 'CREDIT';
+  if (type === 'authentication_error') return 'API 키가 맞지 않아. 우클릭 → Claude API 키 설정에서 다시 넣어 줘.';
+  if (type === 'permission_error') return '이 API 키로는 쓸 수 없는 기능이래. 키 권한을 확인해 줘.';
+  if (type === 'not_found_error' || m.indexOf('model') >= 0) return 'Claude 모델을 찾지 못했어. 혜민 업데이트가 필요할 수 있어.';
+  if (type === 'rate_limit_error') return '질문이 너무 많았나 봐. 조금 있다 다시 물어봐 줘.';
+  if (type === 'overloaded_error' || type === 'api_error') return 'Claude가 지금 바빠. 잠깐 뒤에 다시 물어봐 줘.';
+  return type ? 'Claude가 대답을 못 했어. 이유: ' + (message || type) : 'Claude에 연결하지 못했어. 인터넷 연결을 확인해 줘.';
+}
+// ---------- 혜민에게 묻기 (Claude API + 컴퓨터 안 찾기) ----------
+var chat = [], asking = false;
+var KNOWN = { '바탕화면': '~/Desktop', 'desktop': '~/Desktop', '다운로드': '~/Downloads', 'downloads': '~/Downloads', '문서': '~/Documents', 'documents': '~/Documents',
+  '사진': '~/Pictures', 'pictures': '~/Pictures', '음악': '~/Music', 'music': '~/Music', '동영상': '~/Movies', '비디오': '~/Movies', 'movies': '~/Movies',
+  '응용 프로그램': '/Applications', '응용프로그램': '/Applications', 'applications': '/Applications', '휴지통': '~/.Trash', 'trash': '~/.Trash', '홈': '~', 'home': '~' };
+var BUILTIN = { '계산기': 'Calculator', '메모': 'Notes', '메모장': 'TextEdit', '텍스트 편집기': 'TextEdit', '터미널': 'Terminal', '설정': 'System Settings', '시스템 설정': 'System Settings',
+  '사파리': 'Safari', '캘린더': 'Calendar', '달력': 'Calendar', '메일': 'Mail', '메시지': 'Messages', '사진 앱': 'Photos', '파인더': 'Finder', '미리보기': 'Preview', '활성 상태 보기': 'Activity Monitor' };
+
+function claudeSystem() {
+  var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+  return "너는 '혜민'이야. 사용자의 macOS 컴퓨터 화면 오른쪽 벽을 기어 다니는 주황색 꼬마 도마뱀(게코) 데스크톱 펫이지만, 대답은 Claude처럼 정확하고 알차게 해 줘. " +
+    '지금은 ' + d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ', 사용자는 한국에 있어.\n' +
+    '규칙: 한국어 반말, 다정하고 또렷하게. 말풍선에 보이니까 핵심부터 3~8문장, 필요하면 줄바꿈(\\n)으로 나눠. 마크다운 기호(#, **, 표)는 쓰지 마.\n' +
+    '날씨·뉴스·가격·일정처럼 최신 정보가 필요하면 web_search 도구로 확인하고 대답해. 질문에 [실시간 데이터]가 붙어 있으면 그 값을 그대로 믿고 써. 모르는 건 지어내지 마.\n' +
+    '마지막 출력은 반드시 JSON 한 개(코드블록 없이): {"answer":"대답","open":null}\n' +
+    "사용자가 이 컴퓨터의 프로그램·폴더·파일을 열거나 찾으려 하면 open을 {\"kind\":\"app|folder|file\",\"names\":[\"찾을 이름 후보 2~4개, 한국어와 영어 실제 표시 이름\"]}로 채우고 answer는 '찾아볼게' 같은 짧은 말로 해. " +
+    '웹사이트를 열어 달라고 하면 {"kind":"url","url":"https://..."}. 그 외에는 open을 null로 둬.';
+}
+function hasKey() { return (sh('security find-generic-password -s hyemin.claude -a api -w >/dev/null 2>&1 && echo y || echo n') || '').trim() === 'y'; }
+
+function mdq(n) { return String(n).replace(/["'*\\]/g, '').trim(); }
+function findTargets(kind, names, done) {
+  var out = [], seen = {};
+  var add = function (label, path) { if (path && !seen[path] && out.length < 3) { seen[path] = 1; out.push({ label: label, path: path }); } };
+  names.forEach(function (n) {
+    var key = String(n).trim().toLowerCase();
+    if (KNOWN[key]) add(n, KNOWN[key].replace(/^~/, '$HOME'));
+    if (kind !== 'folder' && kind !== 'file' && BUILTIN[key]) add(BUILTIN[key], 'APP:' + BUILTIN[key]);
+  });
+  if (out.length) { done(out); return; }
+  var cmds = [];
+  names.forEach(function (n) {
+    var c = mdq(n); if (c.length < 2) return;
+    if (kind === 'app' || kind === 'any') cmds.push('mdfind "kMDItemContentType == \'com.apple.application-bundle\' && kMDItemDisplayName == \'*' + c + '*\'cd" 2>/dev/null | head -3');
+    if (kind === 'folder' || kind === 'any') cmds.push('mdfind -onlyin "$HOME" "kMDItemContentType == \'public.folder\' && kMDItemDisplayName == \'*' + c + '*\'cd" 2>/dev/null | head -3');
+    if (kind === 'file' || kind === 'any') cmds.push('mdfind -onlyin "$HOME" "kMDItemDisplayName == \'*' + c + '*\'cd && kMDItemContentType != \'public.folder\'" 2>/dev/null | head -3');
+  });
+  if (!cmds.length) { done(out); return; }
+  runAsync('find', cmds.join('; '), function (txt) {
+    txt.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l.charAt(0) === '/'; }).forEach(function (p) {
+      add(p.replace(/\/$/, '').split('/').pop().replace(/\.app$/, ''), p);
+    });
+    done(out);
+  });
+}
+function openTarget(t) {
+  return function () {
+    if (t.path.indexOf('APP:') === 0) sh('open -a ' + q(t.path.slice(4)) + ' >/dev/null 2>&1 &');
+    else if (t.path.indexOf('$HOME') === 0) sh('open "$HOME"' + q(t.path.slice(5)));
+    else sh('open ' + q(t.path));
+  };
+}
+function short(s, n) { s = String(s || ''); return s.length <= n ? s : s.slice(0, n - 1) + '…'; }
+function openClaude(question) {
+  var enc = encodeURIComponent(question);
+  sh('open ' + q('claude://claude.ai/new?q=' + enc) + ' >/dev/null 2>&1 || open ' + q('https://claude.ai/new?q=' + enc));
+}
+function buildAnswer(question, text, targets, url) {
+  var n = { kind: 'answer', label: '혜민의 대답', who: question, text: text, maxLines: 14, width: 340, buttons: [] };
+  targets.slice(0, 2).forEach(function (t) { n.buttons.push(['열기 · ' + short(t.label, 10), openTarget(t)]); });
+  if (url) n.buttons.push(['열기', function () { sh('open ' + q(url)); }]);
+  n.buttons.push(['Claude로 열기', function () { openClaude(question); }]);
+  return n;
+}
+function showNow(n) {
+  if (cur && cur.kind !== 'answer') notices.unshift(cur);
+  n.until = Date.now() + (n.kind === 'answer' ? 75000 : n.kind === 'brief' ? 45000 : 25000);
+  cur = n; bubble = null; if (jumpY === 0) jumpV = 520;
+}
+function ask(question) {
+  if (asking) { sayText('앗, 아직 앞 질문 생각 중이야. 잠깐만!'); return; }
+  asking = true;
+  bubble = '음… 찾아보는 중이야'; bubbleEnd = Date.now() + 100000; if (jumpY === 0) jumpV = 520;
+  var finish = function (n) { asking = false; bubble = null; showNow(n); };
+  var keyOk = hasKey();
+  if (!keyOk && tryLocal(question, finish)) return;
+  if (!keyOk) {
+    var g = guessNames(question);
+    if (!g.names.length) { var n0 = buildAnswer(question, "내가 바로 대답하려면 Claude API 키가 필요해. 우클릭 → 'Claude API 키 설정'에서 넣어 줘. 지금은 Claude에서 열어 볼 수 있어.", [], null); n0.buttons.unshift(['API 키 설정', apiKeyDialog]); finish(n0); return; }
+    findTargets(g.kind, g.names, function (found) {
+      if (found.length) finish(buildAnswer(question, '컴퓨터에서 찾았어! 열기를 눌러 봐.', found, null));
+      else { var n1 = buildAnswer(question, "내가 바로 대답하려면 Claude API 키가 필요해. 우클릭 → 'Claude API 키 설정'에서 넣어 줘. 지금은 Claude에서 열어 볼 수 있어.", [], null); n1.buttons.unshift(['API 키 설정', apiKeyDialog]); finish(n1); }
+    });
+    return;
+  }
+  localContext(question, function (ctx, wlabel) { callClaude(question, ctx, wlabel, finish); });
+}
+function callClaude(question, ctx, wlabel, finish) {
+  var msgs = [];
+  chat.forEach(function (c) { msgs.push({ role: 'user', content: c[0] }); msgs.push({ role: 'assistant', content: c[1] }); });
+  msgs.push({ role: 'user', content: ctx ? question + '\n\n' + ctx : question });
+  writeFile(TMP + '/req.json', JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 1500, system: claudeSystem(), messages: msgs,
+    tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }] }));
+  var cmd = 'KEY=$(security find-generic-password -s hyemin.claude -a api -w 2>/dev/null); printf \'header = "x-api-key: %s"\\n\' "$KEY" | ' +
+    "/usr/bin/curl -s -S --max-time 90 -K - -H 'anthropic-version: 2023-06-01' -H 'content-type: application/json' --data-binary @" + q(TMP + '/req.json') + ' https://api.anthropic.com/v1/messages';
+  runAsync('ask', cmd, function (out) {
+    var r = null; try { r = JSON.parse(out); } catch (e) { }
+    if (!r || !r.content) {
+      var msg = errorText(r && r.error ? r.error.type : '', r && r.error ? r.error.message : '');
+      if (msg === 'CREDIT') {
+        var nc = buildAnswer(question, 'API 크레딧이 부족해서 대답을 못 했어. platform.claude.com → Billing에서 충전하면 바로 대답할 수 있어!', [], null);
+        nc.buttons.unshift(['충전하러 가기', function () { sh('open ' + q('https://platform.claude.com/settings/billing')); }]);
+        finish(nc); return;
+      }
+      finish(buildAnswer(question, msg, [], null)); return;
+    }
+    var raw = r.content.map(function (c) { return c.text || ''; }).join('');
+    chat.push([question, raw]); if (chat.length > 4) chat.shift();
+    var a = parseAnswer(raw);
+    if (a.kind === 'url' && a.url && /^https?:/.test(a.url)) { finish(buildAnswer(question, a.text, [], a.url)); return; }
+    if (a.kind && a.names.length) {
+      var kind = a.kind === 'app' || a.kind === 'folder' || a.kind === 'file' ? a.kind : 'any';
+      findTargets(kind, a.names, function (found) {
+        finish(buildAnswer(question, found.length ? a.text : a.text + "\n그런데 이 컴퓨터에서 '" + a.names[0] + "'을(를) 못 찾았어.", found, null));
+      });
+      return;
+    }
+    var nf = buildAnswer(question, a.text, [], null);
+    if (wlabel) nf.buttons.unshift(['날씨 보기', function () { sh('open ' + q('https://search.naver.com/search.naver?query=' + encodeURIComponent(wlabel + ' 날씨'))); }]);
+    finish(nf);
+  });
+}
+// API 키가 있을 때: 날씨·증시 실시간 데이터를 찾아 질문에 붙이기
+function localContext(question, cb) {
+  var hh = function () { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); };
+  if (/날씨|기온|온도|비\s*(와|올|오)|눈\s*(와|올|오)|우산|옷/.test(question)) {
+    var place = weatherPlace(question.replace(/모레|뭐\s*입지|옷/g, ' '));
+    var go = function (lat, lon, label) {
+      runAsync('cw', curlGet('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon +
+        '&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=2'), function (out) {
+        var t = weatherDay(out, label, 0), m = weatherDay(out, label, 1);
+        cb(t ? '[실시간 데이터: Open-Meteo 날씨 ' + hh() + ' 기준] ' + t[0] + ', ' + t[1] + (m ? ' / ' + m[0] + ', ' + m[1] : '') : null, label);
+      });
+    };
+    if (!place) { go(cfg.lat, cfg.lon, cfg.city); return; }
+    var geo = function (nm, fb) {
+      runAsync('cg', curlGet('https://geocoding-api.open-meteo.com/v1/search?count=1&language=ko&name=' + encodeURIComponent(nm)), function (out) {
+        var g = null; try { g = JSON.parse(out).results[0]; } catch (e) { }
+        if (g) go(g.latitude, g.longitude, place); else if (fb) geo(fb, null); else go(cfg.lat, cfg.lon, cfg.city);
+      });
+    };
+    geo(place, place.indexOf(' ') > 0 ? place.split(' ')[0] : null);
+    return;
+  }
+  if (/코스피|코스닥|증시|주식\s*시장|지수/.test(question)) {
+    runAsync('cs', curlGet('https://m.stock.naver.com/api/index/KOSPI/basic') + '; echo; echo @@S@@; ' + curlGet('https://m.stock.naver.com/api/index/KOSDAQ/basic') +
+      '; echo; echo @@S@@; ' + curlGet('https://query1.finance.yahoo.com/v8/finance/chart/%5EKS11?interval=1d&range=5d') +
+      '; echo; echo @@S@@; ' + curlGet('https://query1.finance.yahoo.com/v8/finance/chart/%5EKQ11?interval=1d&range=5d'), function (out) {
+      var p = out.split('@@S@@');
+      var parts = [naverIndex(p[0], '코스피') || yahooIndex(p[2], '코스피'), naverIndex(p[1], '코스닥') || yahooIndex(p[3], '코스닥')].filter(Boolean);
+      cb(parts.length ? '[실시간 데이터: 네이버 증권 ' + hh() + ' 기준] ' + parts.join(' · ') : null, null);
+    });
+    return;
+  }
+  cb(null, null);
+}
+function apiKeyDialog() {
+  app.activateIgnoringOtherApps(true);
+  try {
+    var r = SA.displayDialog('혜민이가 질문에 바로 대답하려면 Claude API 키가 필요해요.\n\nplatform.claude.com → Settings → API keys에서 만들 수 있어요 (사용한 만큼 요금이 나가요). 키는 macOS 키체인에만 저장돼요.',
+      { defaultAnswer: '', hiddenAnswer: true, buttons: ['키 지우기', '취소', '저장'], defaultButton: '저장', cancelButton: '취소', withTitle: '혜민 · Claude API 키' });
+    if (r.buttonReturned === '키 지우기') { sh('security delete-generic-password -s hyemin.claude -a api >/dev/null 2>&1'); sayText('API 키 지웠어.'); return; }
+    var k = String(r.textReturned).trim();
+    if (!k) return;
+    sh('security add-generic-password -U -s hyemin.claude -a api -w ' + q(k));
+    sayText('고마워! 이제 나한테 바로 물어봐.');
+  } catch (e) { }
+}
+
+// 날씨·증시는 Claude 대신 혜민이가 직접 찾아 대답
+function tryLocal(question, finish) {
+  if (/날씨|기온|온도|비\s*(와|올|오)|눈\s*(와|올|오)|우산/.test(question)) {
+    var tomorrow = question.indexOf('내일') >= 0, place = weatherPlace(question);
+    var go = function (lat, lon, label) {
+      var u = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon +
+        '&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=2';
+      runAsync('lw', curlGet(u), function (out) {
+        var w = weatherDay(out, label, tomorrow ? 1 : 0);
+        var n = buildAnswer(question, w ? w[0] + '\n' + w[1] : '날씨 정보를 못 가져왔어. 인터넷 연결을 확인해 줘.', [], null);
+        n.buttons = [['날씨 보기', function () { sh('open ' + q('https://search.naver.com/search.naver?query=' + encodeURIComponent(label + (tomorrow ? ' 내일' : '') + ' 날씨'))); }]];
+        finish(n);
+      });
+    };
+    if (!place) { go(cfg.lat, cfg.lon, cfg.city); return true; }
+    var geo = function (nm, fb) {
+      runAsync('lg', curlGet('https://geocoding-api.open-meteo.com/v1/search?count=1&language=ko&name=' + encodeURIComponent(nm)), function (out) {
+        var g = null; try { g = JSON.parse(out).results[0]; } catch (e) { }
+        if (g) go(g.latitude, g.longitude, place);
+        else if (fb) geo(fb, null);
+        else go(cfg.lat, cfg.lon, cfg.city);
+      });
+    };
+    geo(place, place.indexOf(' ') > 0 ? place.split(' ')[0] : null);
+    return true;
+  }
+  if (/코스피|코스닥|증시|주식\s*시장|지수/.test(question)) {
+    runAsync('ls', curlGet('https://m.stock.naver.com/api/index/KOSPI/basic') + '; echo; echo @@S@@; ' + curlGet('https://m.stock.naver.com/api/index/KOSDAQ/basic') +
+      '; echo; echo @@S@@; ' + curlGet('https://query1.finance.yahoo.com/v8/finance/chart/%5EKS11?interval=1d&range=5d') +
+      '; echo; echo @@S@@; ' + curlGet('https://query1.finance.yahoo.com/v8/finance/chart/%5EKQ11?interval=1d&range=5d'), function (out) {
+      var p = out.split('@@S@@');
+      var parts = [naverIndex(p[0], '코스피') || yahooIndex(p[2], '코스피'), naverIndex(p[1], '코스닥') || yahooIndex(p[3], '코스닥')].filter(Boolean);
+      var n = buildAnswer(question, parts.length ? parts.join(' · ') + (marketOpen() ? '' : ' (장 마감)') : '증시 정보를 못 가져왔어.', [], null);
+      n.buttons = [['증시 보기', function () { sh('open ' + q('https://m.stock.naver.com/')); }]];
+      finish(n);
+    });
+    return true;
+  }
+  return false;
+}
+// 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
+ObjC.import('Cocoa');
+var VERSION = '4.1';
+
+var W = 460, H = 250, PW = 84, PH = 84;
+var app = $.NSApplication.sharedApplication;
+$.NSProcessInfo.processInfo.setProcessName('혜민');
+app.setActivationPolicy(0); // Dock 아이콘 표시 (Dock에서 우클릭 → 종료 가능)
+
+function col(r, g, b, a) { return $.NSColor.colorWithSRGBRedGreenBlueAlpha(r / 255, g / 255, b / 255, a === undefined ? 1 : a); }
+function pt(x, y) { return $.NSMakePoint(x, y); }
+function rc(x, y, w, h) { return $.NSMakeRect(x, y, w, h); }
+function oval(x, y, w, h, c) { c.setFill; $.NSBezierPath.bezierPathWithOvalInRect(rc(x, y, w, h)).fill; }
+function save() { $.NSGraphicsContext.saveGraphicsState; }
+function restore() { $.NSGraphicsContext.restoreGraphicsState; }
+function xf(tx, ty, sx, sy, deg) {
+  var t = $.NSAffineTransform.transform;
+  t.translateXByYBy(tx, ty);
+  if (deg) t.rotateByDegrees(deg);
+  if (sx !== 1 || sy !== 1) t.scaleXByYBy(sx, sy);
+  t.concat;
+}
+
+var OR = col(255, 138, 31), INK = col(42, 26, 18), WHITE = col(255, 255, 255);
+var FOOT = col(216, 90, 16), TUFT = col(232, 104, 15), BLUSH = col(255, 93, 108, 0.45);
+var gradient = $.NSGradient.alloc.initWithStartingColorEndingColor(col(255, 196, 117), col(228, 95, 12));
+var font = $.NSFont.fontWithNameSize('AppleSDGothicNeo-Regular', 13.5);
+if (!font || font.isNil()) font = $.NSFont.systemFontOfSize(13.5);
+
+var fBold = $.NSFont.fontWithNameSize('AppleSDGothicNeo-Bold', 13.5); if (!fBold || fBold.isNil()) fBold = $.NSFont.boldSystemFontOfSize(13.5);
+var fSmallB = $.NSFont.fontWithNameSize('AppleSDGothicNeo-Bold', 11); if (!fSmallB || fSmallB.isNil()) fSmallB = $.NSFont.boldSystemFontOfSize(11);
+var fText = $.NSFont.fontWithNameSize('AppleSDGothicNeo-Regular', 12.5); if (!fText || fText.isNil()) fText = $.NSFont.systemFontOfSize(12.5);
+// 글꼴·색 정보: 하나씩 넣어 만들기 (배열로 한 번에 만들면 최신 macOS에서 NSNull 오류)
+var K_FONT = $.NSFontAttributeName || $('NSFont'), K_COLOR = $.NSForegroundColorAttributeName || $('NSColor'), K_PARA = $.NSParagraphStyleAttributeName || $('NSParagraphStyle');
+function attrs(f, c, para) {
+  var d = $.NSMutableDictionary.alloc.init;
+  d.setObjectForKey(f, K_FONT);
+  d.setObjectForKey(c, K_COLOR);
+  if (para) d.setObjectForKey(para, K_PARA);
+  return d;
+}
+var textAttrs = attrs(font, INK);
+
+// ---------- 셸 ----------
+var SA = Application.currentApplication(); SA.includeStandardAdditions = true;
+function sh(cmd) { try { return SA.doShellScript(cmd, { alteringLineEndings: false }); } catch (e) { return null; } }
+function q(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; }
+var TMP = (sh('mktemp -d -t hyemin') || '').trim();
+if (!TMP) { TMP = $('~/Library/Caches/Hyemin').stringByExpandingTildeInPath.js; sh('mkdir -p ' + "'" + TMP + "'"); }
+var LOG = $('~/Library/Logs/Hyemin.log').stringByExpandingTildeInPath.js;
+function log(m) { try { sh('echo ' + q(new Date().toISOString() + ' ' + m) + ' >> ' + q(LOG)); } catch (e) { } }
+function readFile(p) { var s = $.NSString.stringWithContentsOfFileEncodingError(p, 4, null); return s.isNil() ? null : s.js; }
+function writeFile(p, t) { $(t).writeToFileAtomicallyEncodingError(p, true, 4, null); }
+function decodeB64(b64, cs) {
+  var data = $.NSData.alloc.initWithBase64EncodedStringOptions(b64, 1);
+  if (data.isNil()) return null;
+  var e = /ks_c|euc-kr|cp949|uhc/i.test(cs) ? 0x80000422 : /iso-8859-1|latin1/i.test(cs) ? 5 : 4;
+  var str = $.NSString.alloc.initWithDataEncoding(data, e);
+  return str.isNil() ? null : str.js;
+}
+var jobs = {};
+function runAsync(key, cmd, cb) {
+  if (jobs[key]) return;
+  var out = TMP + '/' + key + '.out';
+  jobs[key] = { out: out, cb: cb, t: Date.now() };
+  sh('rm -f ' + q(out) + '; ( ( ' + cmd + ' ) > ' + q(out + '.tmp') + ' 2>/dev/null; echo "__EXIT=$?" >> ' + q(out + '.tmp') + '; mv ' + q(out + '.tmp') + ' ' + q(out) + ' ) >/dev/null 2>&1 &');
+}
+function pollJobs() {
+  Object.keys(jobs).forEach(function (k) {
+    var j = jobs[k], txt = readFile(j.out);
+    if (txt === null) { if (Date.now() - j.t > 90000) delete jobs[k]; return; }
+    sh('rm -f ' + q(j.out)); delete jobs[k];
+    var m = txt.match(/__EXIT=(\d+)\s*$/), code = m ? +m[1] : -1;
+    try { j.cb(txt.replace(/__EXIT=\d+\s*$/, ''), code); } catch (e) { }
+  });
+}
+
+// ---------- 설정 ----------
+var CFG_DIR = $('~/Library/Application Support/Hyemin').stringByExpandingTildeInPath.js;
+var cfg = { on: true, mail: true, cal: true, sms: true, kakao: true, top: true, id: '', sleep: false };
+try { var c0 = readFile(CFG_DIR + '/settings.json'); if (c0) { var o0 = JSON.parse(c0); for (var k0 in o0) cfg[k0] = o0[k0]; } } catch (e) { }
+function saveCfg() { sh('mkdir -p ' + q(CFG_DIR)); writeFile(CFG_DIR + '/settings.json', JSON.stringify(cfg)); }
+
+// ---------- 시작: 예전 혜민 끄기 (파일은 절대 지우거나 옮기지 않음) ----------
+var RES_DIR = $.NSFileManager.defaultManager.currentDirectoryPath.js;
+var APP_PATH = RES_DIR.replace(/\/Contents\/Resources\/?$/, '');
+sh('ME=' + $.NSProcessInfo.processInfo.processIdentifier + '; for p in $(pgrep -f "osascript -l JavaScript .*hyemin[.]js"); do [ "$p" != "$ME" ] && kill "$p"; done; true');
+// 응용 프로그램 폴더에서 실행할 때만 로그인 시 자동 실행 등록
+if (APP_PATH.indexOf('/Applications/') === 0 && !cfg.loginItem) {
+  sh('osascript -e ' + q('tell application "System Events" to if not (exists login item "혜민") then make login item at end with properties {path:"' + APP_PATH + '", hidden:false}') + ' >/dev/null 2>&1 &');
+  cfg.loginItem = true; saveCfg();
+}
+log('start ' + VERSION + ' from ' + APP_PATH + (cfg.sleep ? ' (잠자는 중)' : ''));
+
+// ---------- 대사 (Claude가 쓴 말) ----------
+var CHEER = ['오늘도 여기까지 온 거, 진짜 잘한 거야.', '천천히 해도 돼. 나도 벽 탈 땐 한 발씩 천천히 가.', '물 한 모금 마시고 다시 가 보자!', '네가 하는 일, 여기서 다 보고 있어. 멋져.', '막히면 잠깐 쉬어. 쉬는 것도 일이야.', '하나씩 끝내면 돼. 지금 그거 하나만!', '완벽 말고 완성! 일단 끝내 보자.', '어제보다 한 걸음이면 충분해.', '너 생각보다 훨씬 잘하고 있어.', '힘들면 기대도 돼. 내 발바닥 접착력 최고야.', '오늘 하루도 무사히! 내가 응원할게.', '실수해도 괜찮아. 고치면 되지 뭐.', '기지개 한 번 쭉! 그리고 다시 파이팅.', '지금 이 순간도 잘 버티고 있는 거야.', '네 속도대로 가. 난 벽에 붙어서 기다릴게.', '끝나면 맛있는 거 먹자. 그거 보고 달리자!'];
+var JOKE = ['나 왜 주황색이냐고? 귤 까먹다가 귤이 됐어.', '나 왜 맨날 벽에 붙어 있냐고? 발바닥이 끈적해서 못 떼.', '세상에서 제일 뜨거운 과일은? 천도복숭아!', '우유가 넘어지면? 아야 우유!', '왕이 넘어지면? 킹콩!', '소가 웃으면? 우하하!', '바다가 화나면? 파도파도 끝이 없어.', '깨가 죽으면? 주근깨!', '할아버지가 좋아하는 돈은? 할머니!', '토끼가 쓰는 빗은? 래빗!', '자동차를 톡 치면? 카톡!', '꼬리가 자꾸 따라와. 누가 좀 떼 줘… 아니 떼지 마!', '개가 사람을 가르치면? 개인지도!'];
+var HELLO_ANY = ['오늘 컨디션 어때? 어깨 한번 돌려 볼래?', '눈 좀 쉬었어? 먼 데 한번 봐 봐.', '오늘 기분 몇 점이야?', '물 마신 지 얼마나 됐어?', '허리 펴고 있어? 쭉 펴 보자!'];
+function helloNow() {
+  var h = new Date().getHours();
+  if (h < 6) return ['이 시간까지 깨어 있어? 얼른 자야지.', '새벽이야. 따뜻하게 하고 쉬어.'];
+  if (h < 11) return ['좋은 아침! 아침은 먹었어?', '잘 잤어? 오늘도 같이 힘내자.'];
+  if (h < 14) return ['점심은 먹었어? 맛있는 거 먹어!', '점심 먹고 잠깐 바람 쐬는 거 어때?'];
+  if (h < 18) return ['오후라 좀 졸리지? 스트레칭 한 번!', '간식 타임 어때? 당 충전!'];
+  if (h < 22) return ['저녁은 먹었어? 오늘 고생 많았어.', '오늘 하루 어땠어? 수고했어.'];
+  return ['밤이 깊었어. 오늘은 여기까지 할까?', '늦었네. 눈 감고 푹 쉬어.'];
+}
+var recent = [];
+function pick(a) {
+  var pool = a.filter(function (s) { return recent.indexOf(s) < 0; });
+  if (!pool.length) pool = a;
+  var r = pool[Math.floor(Math.random() * pool.length)];
+  recent.push(r); if (recent.length > 8) recent.shift();
+  return r;
+}
+
+// ---------- 상태 ----------
+var vf = $.NSScreen.mainScreen.visibleFrame;
+var x = 0, yd = 60, targetY = vf.size.height * 0.45, swayT = 0, petLocalY = 0;
+var dir = Math.random() < 0.5 ? -1 : 1, pause = 1.2, jumpY = 0, jumpV = 0, notice = 0, walkT = 0, lean = 0;
+var sleepA = 0, menuOpen = false, bootAt = Date.now(), bubbleErr = 0, layerErr = 0;
+var ignoring = true, winTopD = 0, bodyC = { x: -999, y: -999, rx: 1, ry: 1 };
+var walking = false, wasNear = false, hidden = false, onTop = true, lastClick = 0, prevButtons = 0, pressOver = false;
+var bubble = null, bubbleEnd = 0, bubbleRect = null, petLocalX = 0, winX = 0, winY = 0;
+var last = Date.now(), blinkAt = Date.now() + 3000, blinkEnd = 0;
+
+function say(kind) {
+  sayText(kind === 'joke' ? pick(JOKE) : kind === 'hello' ? pick(Math.random() < 0.5 ? helloNow() : HELLO_ANY) : pick(CHEER));
+}
+function sayText(t) {
+  if (jumpY === 0) jumpV = 520;
+  bubble = t;
+  bubbleEnd = Date.now() + 4500 + t.length * 90;
+}
+
+// ---------- 창 ----------
+var win = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(rc(0, 0, W, H), 0, 2, false);
+win.setOpaque(false);
+win.setBackgroundColor($.NSColor.clearColor);
+win.setHasShadow(false);
+win.setLevel(3); // floating
+win.setCollectionBehavior(1 | 16 | 64); // 모든 데스크톱 공간, 고정, 창 전환 제외
+win.setIgnoresMouseEvents(true);
+win.setAcceptsMouseMovedEvents(true);
+ObjC.registerSubclass({
+  name: 'HyeminView',
+  superclass: 'NSImageView',
+  methods: {
+    'acceptsFirstMouse:': { types: ['bool', ['id']], implementation: function () { return true; } },
+    'mouseDown:': { types: ['void', ['id']], implementation: function (e) { clickAt(e, false); } },
+    'rightMouseDown:': { types: ['void', ['id']], implementation: function (e) { clickAt(e, true); } }
+  }
+});
+var iv = $.HyeminView.alloc.initWithFrame(rc(0, 0, W, H));
+iv.setImageScaling(2);
+win.setContentView(iv);
+win.orderFrontRegardless;
+
+// ---------- 메뉴 ----------
+ObjC.registerSubclass({
+  name: 'HyeminHandler',
+  superclass: 'NSObject',
+  methods: {
+    'tick:': { types: ['void', ['id']], implementation: function () { try { tick(); } catch (e) { if (!tickErr) { tickErr = 1; log('tick ' + e + (e && e.line ? ' (줄 ' + e.line + ')' : '') + (e && e.stack ? ' | ' + String(e.stack).split('\n').slice(0, 3).join(' < ') : '')); } } } },
+    'cheer:': { types: ['void', ['id']], implementation: function () { if (hidden) toggleHide(); say('cheer'); } },
+    'joke:': { types: ['void', ['id']], implementation: function () { say('joke'); } },
+    'hello:': { types: ['void', ['id']], implementation: function () { say('hello'); } },
+    'toggle:': { types: ['void', ['id']], implementation: function () { toggleHide(); } },
+    'top:': { types: ['void', ['id']], implementation: function () { setTop(!onTop); } },
+    'quit:': { types: ['void', ['id']], implementation: function () { if (/hyemin/i.test(TMP) && TMP.length > 10) sh('rm -rf ' + q(TMP)); app.terminate($()); } },
+    'notiOn:': { types: ['void', ['id']], implementation: function () { setOn(!cfg.on); } },
+    'kMail:': { types: ['void', ['id']], implementation: function () { cfg.mail = !cfg.mail; changed(); sayText('네이버 메일 알림 ' + (cfg.mail ? '켰어!' : '껐어.')); } },
+    'kCal:': { types: ['void', ['id']], implementation: function () { cfg.cal = !cfg.cal; changed(); sayText('네이버 캘린더 알림 ' + (cfg.cal ? '켰어!' : '껐어.')); } },
+    'kSms:': { types: ['void', ['id']], implementation: function () { cfg.sms = !cfg.sms; changed(); sayText('문자 알림 ' + (cfg.sms ? '켰어!' : '껐어.')); } },
+    'kKakao:': { types: ['void', ['id']], implementation: function () { cfg.kakao = !cfg.kakao; changed(); sayText('카카오톡 알림 ' + (cfg.kakao ? '켰어!' : '껐어.')); } },
+    'account:': { types: ['void', ['id']], implementation: function () { accountDialog(); } },
+    'city:': { types: ['void', ['id']], implementation: function () { cityDialog(); } },
+    'brief:': { types: ['void', ['id']], implementation: function () { wakeBrief(); } },
+    'submitAsk:': { types: ['void', ['id']], implementation: function () { submitAsk(); } },
+    'apikey:': { types: ['void', ['id']], implementation: function () { apiKeyDialog(); } },
+    'sleep:': { types: ['void', ['id']], implementation: function () { setSleep(!cfg.sleep); } },
+    'ask:': { types: ['void', ['id']], implementation: function () { if (hidden) toggleHide(); showInput(); } }
+  }
+});
+var tickErr = 0;
+var handler = $.HyeminHandler.alloc.init;
+
+function item(title, sel) {
+  var it = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent(title, sel, '');
+  it.setTarget(handler);
+  return it;
+}
+var petMenu = $.NSMenu.alloc.initWithTitle('혜민');
+var head = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('혜민이에게…', null, '');
+head.setEnabled(false);
+petMenu.addItem(head);
+petMenu.addItem(item('혜민에게 물어보기…', 'ask:'));
+var miSleep = item('잠자기', 'sleep:'); petMenu.addItem(miSleep);
+petMenu.addItem($.NSMenuItem.separatorItem);
+petMenu.addItem(item('응원해 줘', 'cheer:'));
+petMenu.addItem(item('웃긴 말 해 줘', 'joke:'));
+petMenu.addItem(item('안부 물어봐', 'hello:'));
+petMenu.addItem($.NSMenuItem.separatorItem);
+var notiHead = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('알림 켜기·끄기', null, ''); notiHead.setEnabled(false); petMenu.addItem(notiHead);
+petMenu.setAutoenablesItems(false);
+var miOn = item('모든 알림', 'notiOn:'), miKakao = item('카카오톡 알림', 'kKakao:'), miSms = item('문자 알림', 'kSms:'), miMail = item('네이버 메일 알림', 'kMail:'), miCal = item('네이버 캘린더 알림', 'kCal:');
+[miOn, miKakao, miSms, miMail, miCal].forEach(function (m) { petMenu.addItem(m); });
+petMenu.addItem($.NSMenuItem.separatorItem);
+petMenu.addItem(item('네이버 계정 설정…', 'account:'));
+petMenu.addItem(item('Claude API 키 설정…', 'apikey:'));
+petMenu.addItem(item('날씨 지역 설정…', 'city:'));
+petMenu.addItem(item('날씨·증시 브리핑', 'brief:'));
+
+var trayMenu = $.NSMenu.alloc.initWithTitle('혜민');
+var miHide = item('혜민 숨기기', 'toggle:');
+trayMenu.addItem(miHide);
+var traySleep = item('잠자기', 'sleep:'); trayMenu.addItem(traySleep);
+trayMenu.addItem(item('혜민에게 물어보기…', 'ask:'));
+trayMenu.addItem(item('응원해 줘', 'cheer:'));
+var miTop = item('항상 다른 창 위에', 'top:');
+miTop.setState(1);
+trayMenu.addItem(miTop);
+var trayOn = item('알림 받기', 'notiOn:'); trayMenu.addItem(trayOn);
+trayMenu.addItem(item('네이버 계정 설정…', 'account:'));
+trayMenu.addItem(item('Claude API 키 설정…', 'apikey:'));
+trayMenu.addItem(item('날씨 지역 설정…', 'city:'));
+trayMenu.addItem($.NSMenuItem.separatorItem);
+trayMenu.addItem(item('종료', 'quit:'));
+
+// 메뉴 막대 아이콘
+var icon = $.NSImage.alloc.initWithSize($.NSMakeSize(18, 18));
+icon.lockFocusFlipped(true);
+drawGecko(0.5, 0, 0.175, { walking: false, walkT: 0, swayT: 0, px: 0, py: 1 });
+icon.unlockFocus;
+icon.setTemplate(false);
+var bigIcon = $.NSImage.alloc.initWithContentsOfFile($.NSFileManager.defaultManager.currentDirectoryPath.js + '/hyemin.icns');
+app.setApplicationIconImage(bigIcon.isNil() ? icon : bigIcon);
+var mainMenu = $.NSMenu.alloc.initWithTitle('');
+var appItem = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('혜민', null, '');
+var appMenu = $.NSMenu.alloc.initWithTitle('혜민');
+appMenu.addItem(item('혜민 종료', 'quit:'));
+appMenu.itemAtIndex(0).setKeyEquivalent('q');
+appItem.setSubmenu(appMenu);
+mainMenu.addItem(appItem);
+app.setMainMenu(mainMenu);
+var status = $.NSStatusBar.systemStatusBar.statusItemWithLength(-1);
+status.button.setImage(icon);
+status.button.setToolTip('혜민 ' + VERSION + ' — 벽 타는 중');
+status.setMenu(trayMenu);
+
+function toggleHide() {
+  hidden = !hidden;
+  if (hidden) { win.orderOut($()); miHide.setTitle('혜민 보이기'); }
+  else { win.orderFrontRegardless; miHide.setTitle('혜민 숨기기'); }
+}
+function setSleep(v) {
+  cfg.sleep = v; saveCfg(); syncMenu();
+  if (v) { bubble = null; sayText('잘 자… 알림 오면 깨워 줄게. 쿨쿨.'); }
+  else { sayText(pick(['잘 잤다! 오늘 날씨랑 증시 알려 줄게~', '으쌰! 깼어. 바깥 소식부터 볼까?', '기지개 쭉~ 브리핑 준비 중!'])); wakeBrief(); }
+}
+function askClaude() {
+  app.activateIgnoringOtherApps(true);
+  try {
+    var r = SA.displayDialog('혜민이에게 무엇을 물어볼까요?\n바로 대답해 줘요. 프로그램·폴더·파일 이름을 말하면 찾아서 열기 버튼을 보여 줘요.',
+      { defaultAnswer: '', buttons: ['취소', '묻기'], defaultButton: '묻기', cancelButton: '취소', withTitle: '혜민에게 물어보기' });
+    var t = String(r.textReturned).trim();
+    if (t) ask(t);
+  } catch (e) { }
+}
+function syncMenu() {
+  miSleep.setTitle(cfg.sleep ? '깨우기' : '잠자기'); traySleep.setTitle(cfg.sleep ? '깨우기' : '잠자기');
+  miOn.setState(cfg.on ? 1 : 0); trayOn.setState(cfg.on ? 1 : 0);
+  miOn.setTitle('모든 알림 · ' + (cfg.on ? '켜짐' : '꺼짐'));
+  [[miKakao, '카카오톡 알림', cfg.kakao], [miSms, '문자 알림', cfg.sms], [miMail, '네이버 메일 알림', cfg.mail], [miCal, '네이버 캘린더 알림', cfg.cal]].forEach(function (p) {
+    var on = p[2] && cfg.on; p[0].setState(on ? 1 : 0); p[0].setTitle(p[1] + ' · ' + (on ? '켜짐' : '꺼짐')); p[0].setEnabled(cfg.on);
+  });
+}
+function changed() { saveCfg(); resetWatch(); syncMenu(); }
+function setOn(v) {
+  cfg.on = v; changed();
+  if (!v) { notices = []; cur = null; }
+  sayText(v ? '알림 켰어! 새 소식 오면 바로 알려 줄게.' : '알림 껐어. 조용히 벽에 붙어 있을게.');
+}
+function accountDialog() {
+  app.activateIgnoringOtherApps(true);
+  try {
+    var r = SA.displayDialog('네이버 아이디를 입력해 주세요.\n\n메일·캘린더 알림에 쓰여요. 네이버 메일 → 환경설정 → POP3/IMAP 설정에서 \'IMAP/SMTP 사용\'을 켜 주세요.',
+      { defaultAnswer: cfg.id || '', buttons: ['계정 지우기', '취소', '다음'], defaultButton: '다음', cancelButton: '취소', withTitle: '혜민 · 네이버 계정' });
+    if (r.buttonReturned === '계정 지우기') {
+      if (cfg.id) sh('security delete-generic-password -s hyemin.naver -a ' + q(cfg.id) + ' >/dev/null 2>&1');
+      cfg.id = ''; changed(); sayText('네이버 계정 지웠어.'); return;
+    }
+    var id = String(r.textReturned).trim().replace('@naver.com', '');
+    if (!id) return;
+    var p = SA.displayDialog('비밀번호를 입력해 주세요.\n\n2단계 인증을 쓰면 네이버 보안설정에서 만든 \'애플리케이션 비밀번호\'를 넣어 주세요. macOS 키체인에만 저장돼요.',
+      { defaultAnswer: '', hiddenAnswer: true, buttons: ['취소', '저장'], defaultButton: '저장', cancelButton: '취소', withTitle: '혜민 · 네이버 계정' });
+    sh('security add-generic-password -U -s hyemin.naver -a ' + q(id) + ' -w ' + q(p.textReturned));
+    cfg.id = id; changed();
+    sayText('고마워! 네이버 확인해 볼게. 문제 있으면 말해 줄게.');
+  } catch (e) { }
+}
+function setTop(v) {
+  onTop = v; miTop.setState(v ? 1 : 0); cfg.top = v; saveCfg();
+  win.setLevel(v ? 3 : 0);
+  if (!hidden) win.orderFrontRegardless;
+}
+
+// ---------- 그리기 ----------
+function body() {
+  var p = $.NSBezierPath.bezierPath;
+  p.moveToPoint(pt(50, 11));
+  p.curveToPointControlPoint1ControlPoint2(pt(93, 55), pt(79, 11), pt(93, 33));
+  p.curveToPointControlPoint1ControlPoint2(pt(50, 84), pt(93, 75), pt(75, 84));
+  p.curveToPointControlPoint1ControlPoint2(pt(7, 55), pt(25, 84), pt(7, 75));
+  p.curveToPointControlPoint1ControlPoint2(pt(50, 11), pt(7, 33), pt(21, 11));
+  p.closePath;
+  return p;
+}
+
+
+// ---------- 혜민: 벽을 타는 주황색 꼬마 도마뱀(게코) ----------
+function strokeLine(pts, w, c) {
+  var b = $.NSBezierPath.bezierPath; b.moveToPoint(pt(pts[0][0], pts[0][1]));
+  for (var i = 1; i < pts.length; i++) b.lineToPoint(pt(pts[i][0], pts[i][1]));
+  b.setLineWidth(w); b.setLineCapStyle(1); b.setLineJoinStyle(1); c.setStroke; b.stroke;
+}
+function strokeCurve(a, c1, c2, z, w, c) {
+  var b = $.NSBezierPath.bezierPath; b.moveToPoint(pt(a[0], a[1]));
+  b.curveToPointControlPoint1ControlPoint2(pt(z[0], z[1]), pt(c1[0], c1[1]), pt(c2[0], c2[1]));
+  b.setLineWidth(w); b.setLineCapStyle(1); c.setStroke; b.stroke;
+}
+function drawGecko(ox, oy, k, o) {
+  save();
+  xf(ox, oy, k, k, 0);
+  if (o.spin) { xf(50, 52, 1, 1, o.spin); xf(-50, -52, 1, 1, 0); }
+  var DARK = col(214, 92, 14), TOE = col(255, 176, 96), TAIL = col(232, 102, 16);
+  var sw = Math.sin(o.swayT * 2.4) * 5 + (o.walking ? Math.sin(o.walkT * 9) * 4 : 0);
+  strokeLine([[50, 74], [51 + sw * 0.3, 84]], 11, TAIL);
+  strokeLine([[51 + sw * 0.3, 84], [55 + sw * 0.7, 92]], 7.5, TAIL);
+  strokeLine([[55 + sw * 0.7, 92], [62 + sw, 98]], 4.5, TAIL);
+  [[38, 44, 25, 41, 17, 31, 0, -1], [62, 44, 75, 41, 83, 31, 1, -1], [38, 70, 25, 72, 18, 82, 1, 1], [62, 70, 75, 72, 82, 82, 0, 1]].forEach(function (L) {
+    var ph = o.walkT * 9 + L[6] * Math.PI;
+    var mv = o.walking ? Math.sin(ph) * 5 : 0, lift = o.walking ? Math.max(0, Math.cos(ph)) * 2.5 : 0;
+    var fx = L[4], fy = L[5] + mv, d = L[7], sx = fx < 50 ? -1 : 1;
+    strokeLine([[L[0], L[1]], [L[2], L[3] + mv * 0.6 - lift], [fx, fy]], 6, DARK);
+    oval(fx - 2.6 + sx * 3.5, fy - 2.6 + d * 1.5, 5.2, 5.2, TOE);
+    oval(fx - 2.6, fy - 2.6 + d * 4.5, 5.2, 5.2, TOE);
+    oval(fx - 2.6 - sx * 3, fy - 2.6 + d * 3.5, 5.2, 5.2, TOE);
+  });
+  var sq = o.stretch ? 1.05 : 1;
+  xf(50, 58, 2 - sq, sq, 0); xf(-50, -58, 1, 1, 0);
+  gradient.drawInBezierPathRelativeCenterPosition($.NSBezierPath.bezierPathWithOvalInRect(rc(33, 36, 34, 46)), pt(-0.3, -0.4));
+  var SPOT = col(205, 80, 10, 0.59);
+  oval(41, 53, 6, 6, SPOT); oval(53.5, 61, 5, 5, SPOT); oval(45, 69, 4, 4, SPOT);
+  gradient.drawInBezierPathRelativeCenterPosition($.NSBezierPath.bezierPathWithOvalInRect(rc(28, 12, 44, 38)), pt(-0.35, -0.45));
+  oval(36, 15, 12, 6, col(255, 255, 255, 0.35));
+  oval(29, 15, 20, 20, col(240, 120, 24)); oval(51, 15, 20, 20, col(240, 120, 24));
+  [39, 61].forEach(function (ex) {
+    var isWink = o.wink && ex < 50 && !o.sleeping;
+    if (o.sleeping || o.blink || isWink) {
+      if (isWink) strokeCurve([ex - 6, 27], [ex - 3, 22], [ex + 3, 22], [ex + 6, 27], 2.4, INK);
+      else strokeCurve([ex - 6, 25], [ex - 3, 29], [ex + 3, 29], [ex + 6, 25], 2.4, INK);
+      return;
+    }
+    oval(ex - 7.5, 17.5, 15, 15, WHITE);
+    oval(ex + o.px - 4.4, 25 + o.py - 4.4, 8.8, 8.8, INK);
+    oval(ex + o.px - 3, 23 + o.py - 1.5, 3, 3, WHITE);
+  });
+  oval(29, 36, 9, 5, BLUSH); oval(62, 36, 9, 5, BLUSH);
+  if (o.tongue) { oval(46, 39, 8, 10, col(255, 105, 120)); strokeCurve([41, 38.5], [46, 42], [54, 42], [59, 38.5], 2.3, INK); }
+  else if (o.talking) oval(46.5, 37, 7, 6.5, INK);
+  else strokeCurve([42, 38.5], [46, 42], [54, 42], [58, 38.5], 2.3, INK);
+  restore();
+}
+
+function drawPet(px, py, blink, talking, sleeping) {
+  var k = PW / 100;
+  var hop = notice > 0 ? Math.sin((0.3 - notice) / 0.3 * Math.PI) * 10 : 0;
+  var ox = petLocalX + lean + offX + shake, oy = petLocalY - jumpY - hop;
+  if (walking) oy += Math.sin(walkT * 18) * 0.8 * k;
+  bodyC = { x: ox + 50 * k, y: oy + 46 * k, rx: 23 * k, ry: 37 * k };
+  drawGecko(ox, oy, k, { walking: walking, walkT: walkT, swayT: swayT, stretch: jumpV > 0, blink: blink, px: px, py: py, talking: talking, sleeping: sleeping, tongue: tongue, wink: wink, spin: spin });
+  return { ox: ox, oy: oy, k: k };
+}
+
+function render(px, py, blink, talking) {
+  var zz = !!cfg.sleep, P;
+  var img = $.NSImage.alloc.initWithSize($.NSMakeSize(W, H));
+  if (zz) {
+    var layer = $.NSImage.alloc.initWithSize($.NSMakeSize(W, H));
+    layer.lockFocusFlipped(true);
+    P = drawPet(px, py, true, talking, true);
+    layer.unlockFocus;
+    img.lockFocusFlipped(true);
+    try {
+      if (sleepA > 0.01) layer.drawInRectFromRectOperationFractionRespectFlippedHints(rc(0, 0, W, H), rc(0, 0, 0, 0), 2, sleepA, true, $.NSDictionary.dictionary);
+    } catch (le) {
+      if (!layerErr) { layerErr = 1; log('layer ' + le); }
+      P = drawPet(px, py, true, talking, true); // 반투명이 안 되면 그냥 또렷하게라도 보이기
+    }
+    for (var zi = 0; zi < 3 && sleepA > 0.02; zi++) {
+      var t = (swayT * 0.5 + zi / 3) % 1;
+      var zf = $.NSFont.boldSystemFontOfSize(11 + zi * 4);
+      var zx = P.ox + (10 - zi * 12 - t * 10) * P.k, zy = P.oy + (30 - zi * 14 - t * 24) * P.k;
+      $('z').drawAtPointWithAttributes(pt(zx + 1, zy + 1), attrs(zf, col(60, 40, 30, Math.min(1, 0.6 * sleepA) * (1 - t))));
+      $('z').drawAtPointWithAttributes(pt(zx, zy), attrs(zf, col(255, 255, 255, Math.min(1, 1.3 * sleepA) * (1 - t))));
+    }
+  } else {
+    img.lockFocusFlipped(true);
+    P = drawPet(px, py, blink, talking, false);
+  }
+  var ox = P.ox, oy = P.oy, k = P.k;
+
+  bubbleRect = null; btnRects = [];
+  try {
+    if (bubble !== null) drawBubble(ox + 27 * k, oy + 31 * k);
+    else if (cur) drawNotice(cur, ox + 27 * k, oy + 31 * k);
+  } catch (be) { if (!bubbleErr) { bubbleErr = 1; log('bubble ' + be); } }
+
+  img.unlockFocus;
+  iv.setImage(img);
+}
+
+function drawBubble(tipX, tipY) {
+  var maxW = 240, pad = 12;
+  var s = $(bubble);
+  var r = s.boundingRectWithSizeOptionsAttributes($.NSMakeSize(maxW - pad * 2, 1000), 1 | 2, textAttrs);
+  var w = Math.min(maxW, Math.ceil(r.size.width) + pad * 2 + 2), h = Math.ceil(r.size.height) + pad * 1.4;
+  var bx = Math.max(4, tipX - 12 - w);
+  var by = Math.max(4, Math.min(H - h - 4, tipY - h / 2));
+  bubbleRect = { x: bx, y: by, w: w + 12, h: h };
+  bubbleShape(bx, by, w, h, tipY);
+  s.drawWithRectOptionsAttributes(rc(bx + pad, by + pad * 0.7, w - pad * 2 + 2, h), 1 | 2, textAttrs);
+}
+
+function bubbleShape(bx, by, w, h, tipY) {
+  var ty = Math.max(by + 14, Math.min(by + h - 14, tipY));
+  var p = $.NSBezierPath.bezierPathWithRoundedRectXRadiusYRadius(rc(bx, by, w, h), 12, 12);
+  var tail = $.NSBezierPath.bezierPath;
+  tail.moveToPoint(pt(bx + w - 1, ty - 8)); tail.lineToPoint(pt(bx + w + 10, ty)); tail.lineToPoint(pt(bx + w - 1, ty + 8)); tail.closePath;
+  save(); xf(0, 3, 1, 1, 0); col(0, 0, 0, 0.16).setFill; p.fill; tail.fill; restore();
+  col(255, 177, 92).setStroke; p.setLineWidth(2); p.stroke; tail.setLineWidth(2); tail.stroke;
+  WHITE.setFill; p.fill; tail.fill;
+  $.NSBezierPath.fillRect(rc(bx + w - 3, ty - 7, 3, 14));
+}
+var ACCENT = { brief: col(0, 120, 200), answer: col(176, 82, 12), mail: col(3, 160, 84), cal: col(0, 132, 255), kakao: col(120, 95, 0), sms: col(176, 82, 12) };
+var paraTrunc = $.NSMutableParagraphStyle.alloc.init; paraTrunc.setLineBreakMode(4);
+var paraWrap = $.NSMutableParagraphStyle.alloc.init; paraWrap.setLineBreakMode(0);
+function drawNotice(n, tipX, tipY) {
+  var w = n.width || 260, pad = 12, inner = w - pad * 2;
+  var aLabel = attrs(fSmallB, ACCENT[n.kind] || col(176, 82, 12), paraTrunc), aWho = attrs(fBold, INK, paraTrunc), aText = attrs(fText, col(80, 70, 64), paraWrap);
+  var lh = 15, wh = 19, th = 17;
+  var textH = 0;
+  if (n.text) { var r = $(n.text).boundingRectWithSizeOptionsAttributes($.NSMakeSize(inner, 1000), 1, aText); textH = Math.min(th * (n.maxLines || 2), Math.ceil(r.size.height)); }
+  var btnH = 26, btnW = 58;
+  var btns = n.buttons || (n.open ? [['열기', n.open]] : []);
+  var h = pad + lh + 2 + wh + (textH ? 2 + textH : 0) + 8 + btnH + pad * 0.8;
+  var bx = Math.max(4, tipX - 12 - w), by = Math.max(4, Math.min(H - h - 4, tipY - h / 2));
+  bubbleRect = { x: bx, y: by, w: w + 12, h: h };
+  bubbleShape(bx, by, w, h, tipY);
+  var y = by + pad;
+  $(n.label + (notices.length ? '   +' + notices.length : '')).drawWithRectOptionsAttributes(rc(bx + pad, y, inner, lh), 1, aLabel);
+  y += lh + 2;
+  $(n.who || '').drawWithRectOptionsAttributes(rc(bx + pad, y, inner, wh), 1, aWho);
+  y += wh;
+  if (textH) { y += 2; $(n.text).drawWithRectOptionsAttributes(rc(bx + pad, y, inner, textH), 1 | 32, aText); y += textH; }
+  y += 8;
+  btnRects = [];
+  var right = bx + w - pad;
+  var center = $.NSMutableParagraphStyle.alloc.init; center.setAlignment(2);
+  var aBtn = attrs(fBold, INK, center);
+  for (var bi = btns.length - 1; bi >= 0; bi--) {
+    var lbl = btns[bi][0];
+    var bw = Math.max(btnW, Math.ceil($(lbl).sizeWithAttributes(aBtn).width) + 18);
+    var o = { x: right - bw, y: y, w: bw, h: btnH };
+    if (o.x < bx + pad) break;
+    right = o.x - 6;
+    btnRects.push({ r: o, fn: btns[bi][1] });
+    var primary = bi === 0 || lbl.indexOf('열기') === 0;
+    (primary ? OR : col(255, 236, 214)).setFill;
+    $.NSBezierPath.bezierPathWithRoundedRectXRadiusYRadius(rc(o.x, y, bw, btnH), 10, 10).fill;
+    $(lbl).drawWithRectOptionsAttributes(rc(o.x, y + 5, bw, btnH - 5), 1, aBtn);
+  }
+  if (btns.length <= 1 && right - (bx + pad) > 80)
+    $('누르면 닫혀요').drawWithRectOptionsAttributes(rc(bx + pad, y + 6, right - bx - pad, btnH), 1, attrs(fText, col(150, 140, 130)));
+}
+
+function clickAt(e, right) {
+  try {
+    var p = e.locationInWindow;
+    if (!right && (e.modifierFlags & (1 << 18))) right = true; // control+클릭
+    handleClick(p.x, H - p.y, right, e);
+  } catch (err) { log('click ' + err); }
+}
+function handleClick(lx, ly, right, e) {
+  lastClick = Date.now();
+  var onBody = hitBody(lx, ly);
+  var onBubble = inRect(lx, ly, bubbleRect, 2) && !onBody;
+  if (right) {
+    if (!onBody) return;
+    syncMenu();
+    app.activateIgnoringOtherApps(true);
+    menuOpen = true;
+    if (e) $.NSMenu.popUpContextMenuWithEventForView(petMenu, e, iv);
+    else petMenu.popUpMenuPositioningItemAtLocationInView($(), $.NSEvent.mouseLocation, $());
+    menuOpen = false;
+    last = Date.now();
+    return;
+  }
+  if (onBubble) {
+    var hitBtn = null;
+    if (bubble === null && cur) btnRects.forEach(function (b) { if (inRect(lx, ly, b.r, 2)) hitBtn = b.fn; });
+    if (hitBtn) { cur = null; hitBtn(); }
+    else if (bubble !== null) bubble = null;
+    else cur = null;
+    return;
+  }
+  if (onBody) showInput();
+}
+function hitBody(lx, ly) { var dx = (lx - bodyC.x) / bodyC.rx, dy = (ly - bodyC.y) / bodyC.ry; return dx * dx + dy * dy <= 1; }
+
+function inRect(lx, ly, r, padd) { return r && lx >= r.x - padd && lx <= r.x + r.w + padd && ly >= r.y - padd && ly <= r.y + r.h + padd; }
+function petRect() { return { x: petLocalX, y: petLocalY - jumpY, w: PW, h: PH }; }
+
+// ---------- 알림 ----------
+var notices = [], cur = null, btnRects = [];
+function push(n) { if (!cfg.on) return; notices.push(n); if (notices.length > 20) notices.shift(); }
+function nextNotice() { cur = notices.shift() || null; if (cur) { cur.until = Date.now() + 25000; if (jumpY === 0) jumpV = 520; } }
+function openUrl(u) { return function () { sh('open ' + q(u)); }; }
+function openApp(a) { return function () { sh('open -a ' + q(a) + ' >/dev/null 2>&1 &'); }; }
+
+var lastError = '';
+function fail(what, code) {
+  var m = code === 67 ? '네이버 로그인이 안 돼. 우클릭 → 네이버 계정 설정을 확인해 줘.' : what + ' 연결이 잠깐 안 돼. 조금 있다 다시 볼게.';
+  if (m === lastError) return; lastError = m; sayText(m);
+}
+function curl() {
+  return 'ID=' + q(cfg.id) + '; PW=$(security find-generic-password -s hyemin.naver -a "$ID" -w 2>/dev/null); ' +
+    'printf \'user = "%s:%s"\\n\' "$ID" "$(printf %s "$PW" | sed \'s/[\\\\"]/\\\\&/g\')" | /usr/bin/curl -s -S --max-time 25 -K - ';
+}
+
+// 네이버 메일 (IMAP)
+var mailLast = -1;
+var IMAP = "--url 'imaps://imap.naver.com:993/INBOX' ";
+function checkMail() {
+  runAsync('mailsearch', curl() + IMAP + "-X 'UID SEARCH UNSEEN'", function (out, code) {
+    if (code !== 0) { fail('네이버 메일', code); return; }
+    lastError = '';
+    var uids = imapSearch(out);
+    if (mailLast < 0) { mailLast = uids.length ? Math.max.apply(null, uids) : 0; return; }
+    var fresh = uids.filter(function (u) { return u > mailLast; }).sort(function (a, b) { return a - b; });
+    if (!fresh.length) return;
+    mailLast = Math.max.apply(null, fresh);
+    runAsync('mailfetch', curl() + IMAP + "-X 'UID FETCH " + fresh.slice(-3).join(',') + " (BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)])'", function (raw) {
+      var heads = imapHeaders(raw), open = openUrl('https://mail.naver.com/');
+      if (fresh.length > 3) push({ kind: 'mail', label: '네이버 메일', who: '새 메일 ' + fresh.length + '통', text: heads.length ? heads[heads.length - 1][0] + ' 외' : '', open: open });
+      else heads.forEach(function (h) { push({ kind: 'mail', label: '네이버 메일', who: h[0], text: h[1], open: open }); });
+    });
+  });
+}
+
+// 네이버 캘린더 (CalDAV)
+var DAV = 'https://caldav.calendar.naver.com';
+var BODY = {
+  p1: '<d:propfind xmlns:d="DAV:"><d:prop><d:current-user-principal/></d:prop></d:propfind>',
+  p2: '<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-home-set/></d:prop></d:propfind>',
+  p3: '<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:resourcetype/><d:displayname/></d:prop></d:propfind>'
+};
+Object.keys(BODY).forEach(function (k) { writeFile(TMP + '/' + k + '.xml', BODY[k]); });
+var cal = { list: null, listAt: 0, keys: null, events: [], reminded: {} };
+function abs(h) { return /^http/.test(h) ? h : DAV + (h[0] === '/' ? '' : '/') + h; }
+function dav(method, url, depth, bodyFile) {
+  return curl() + "-L -X " + method + " -H 'Depth: " + depth + "' -H 'Content-Type: application/xml; charset=utf-8' --data-binary @" + q(bodyFile) + " --url " + q(url);
+}
+function utcStamp(d) { return d.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z'); }
+function calDiscover(done) {
+  var p1 = TMP + '/p1.xml', p2 = TMP + '/p2.xml', p3 = TMP + '/p3.xml';
+  runAsync('cal1', dav('PROPFIND', DAV + '/.well-known/caldav', 0, p1) + '; echo @@SPLIT@@; ' + dav('PROPFIND', DAV + '/', 0, p1), function (out, code) {
+    var h = hrefsIn(out, 'current-user-principal');
+    var principal = h.length ? abs(h[0]) : DAV + '/principals/users/' + cfg.id + '/';
+    runAsync('cal2', dav('PROPFIND', principal, 0, p2), function (out2) {
+      var home = hrefsIn(out2, 'calendar-home-set');
+      var homeUrl = home.length ? abs(home[0]) : DAV + '/calendars/' + cfg.id + '/';
+      runAsync('cal3', dav('PROPFIND', homeUrl, 1, p3), function (out3, code3) {
+        var cals = calendarsIn(out3);
+        if (!cals.length) { done(false, code3); return; }
+        cal.list = cals.map(abs); cal.listAt = Date.now(); done(true);
+      });
+    });
+  });
+}
+function calReport() {
+  var s = utcStamp(new Date(Date.now() - 36e5)), e = utcStamp(new Date(Date.now() + 3 * 864e5));
+  writeFile(TMP + '/rep.xml', '<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data><c:expand start="' + s + '" end="' + e + '"/></c:calendar-data></d:prop>' +
+    '<c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="' + s + '" end="' + e + '"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>');
+  var cmd = cal.list.map(function (u) { return dav('REPORT', u, 1, TMP + '/rep.xml'); }).join('; echo @@SPLIT@@; ');
+  runAsync('calrep', cmd, function (out, code) {
+    if (!/multistatus/i.test(out)) { cal.list = null; fail('네이버 캘린더', code); return; }
+    lastError = '';
+    var all = eventsIn(out), now = new Date(), today = new Date(); today.setHours(0, 0, 0, 0);
+    cal.events = all;
+    var keys = {};
+    all.forEach(function (ev) { keys[ev.key] = 1; });
+    if (cal.keys) all.forEach(function (ev) {
+      if (cal.keys[ev.key] || (ev.allDay ? ev.start < today : ev.start <= now)) return;
+      var w = ev.allDay ? whenText(ev.start).split(' ')[0] + ' 종일' : whenText(ev.start);
+      push({ kind: 'cal', label: '네이버 캘린더 · 새 일정', who: ev.who || ev.title, text: ev.who ? ev.title + ' · ' + w : w, open: openUrl('https://calendar.naver.com/') });
+    });
+    cal.keys = keys;
+  });
+}
+function loadCalendar() {
+  if (!cal.list || Date.now() - cal.listAt > 6 * 36e5) calDiscover(function (ok, code) { if (ok) calReport(); else fail('네이버 캘린더', code); });
+  else calReport();
+}
+function remind() {
+  var now = Date.now();
+  cal.events.forEach(function (ev) {
+    if (ev.allDay || cal.reminded[ev.key]) return;
+    var min = (ev.start - now) / 60000;
+    if (min > 0 && min <= 10) {
+      cal.reminded[ev.key] = 1;
+      push({ kind: 'cal', label: '네이버 캘린더 · ' + Math.ceil(min) + '분 후 시작', who: ev.title, text: whenText(ev.start).split(' ')[1] + (ev.who ? ' · ' + ev.who : ''), open: openUrl('https://calendar.naver.com/') });
+    }
+  });
+}
+
+// 문자·카카오톡 (macOS 알림 센터 기록)
+var NDB = 'DB="$HOME/Library/Group Containers/group.com.apple.usernoted/db2/db"; [ -r "$DB" ] || DB="$(getconf DARWIN_USER_DIR)com.apple.notificationcenter/db2/db"; ';
+var notifLast = -1, notifMode = null, badges = {}, fdaTold = false;
+function checkNotifs() {
+  var want = cfg.on && (cfg.sms || cfg.kakao);
+  if (notifMode === null || notifLast < 0 || !want) {
+    var r = sh(NDB + 'sqlite3 -readonly "$DB" "select ifnull(max(rec_id),0) from record" 2>&1');
+    if (r !== null && /^\s*\d+\s*$/.test(r)) { notifMode = 'db'; notifLast = +r; }
+    else { notifMode = 'badge'; if (!want) badges = {}; }
+    if (notifMode === 'db' || !want) return;
+  }
+  if (notifMode === 'db') {
+    var out = sh(NDB + 'sqlite3 -readonly -separator " " "$DB" "select r.rec_id, lower(a.identifier), hex(r.data) from record r join app a on a.app_id = r.app_id where r.rec_id > ' + notifLast + ' order by r.rec_id limit 20" | ' +
+      'while read id app hx; do echo "@@REC $id $app"; case "$app" in *kakao*|*mobilesms*) printf %s "$hx" | xxd -r -p > ' + q(TMP + '/r.plist') + '; plutil -p ' + q(TMP + '/r.plist') + ' 2>/dev/null | grep -E \'"(titl|subt|body)" =>\';; esac; done');
+    if (out === null) { notifMode = null; return; }
+    notifRecords(out).forEach(function (r) {
+      notifLast = Math.max(notifLast, r.id);
+      var kakao = /kakao/.test(r.app), sms = /mobilesms/.test(r.app);
+      if ((kakao && !cfg.kakao) || (sms && !cfg.sms) || (!kakao && !sms) || !r.titl) return;
+      var who = r.titl + (kakao && r.subt ? ' (' + r.subt + ')' : '');
+      push(kakao ? { kind: 'kakao', label: '카카오톡', who: who, text: r.body || '', open: openApp('KakaoTalk') }
+                 : { kind: 'sms', label: '문자', who: who, text: r.body || '', open: openApp('Messages') });
+    });
+    return;
+  }
+  // 권한이 없을 때: 앱 아이콘의 빨간 숫자만 확인
+  [['KakaoTalk', 'kakao', '카카오톡'], ['Messages', 'sms', '문자']].forEach(function (a) {
+    if (!cfg[a[1]]) return;
+    var o = sh('lsappinfo info -only StatusLabel ' + q(a[0]) + ' 2>/dev/null') || '';
+    var m = o.match(/"label"="(\d+)"/), n = m ? +m[1] : 0, before = badges[a[1]];
+    badges[a[1]] = n;
+    if (before !== undefined && n > before) {
+      push({ kind: a[1], label: a[2], who: '새 메시지 ' + n + '개', text: fdaTold ? '' : '보낸 사람을 보려면 혜민에게 전체 디스크 접근 권한을 줘.', open: openApp(a[0]) });
+      fdaTold = true;
+    }
+  });
+}
+
+var nextMail = 0, nextCal = 0, nextNotif = 0, nextRemind = 0;
+function resetWatch() { mailLast = -1; cal.keys = null; cal.list = null; notifLast = -1; notifMode = null; badges = {}; lastError = ''; nextMail = nextCal = 0; }
+function watchTick(now) {
+  pollJobs();
+  var acct = !!cfg.id;
+  if (now >= nextNotif) { nextNotif = now + 4000; checkNotifs(); }
+  if (now >= nextMail) { nextMail = now + 60000; if (cfg.on && cfg.mail && acct) checkMail(); else mailLast = -1; }
+  if (now >= nextCal) { nextCal = now + 300000; if (cfg.on && cfg.cal && acct) loadCalendar(); else cal.keys = null; }
+  if (now >= nextRemind) { nextRemind = now + 15000; if (cfg.on && cfg.cal) remind(); }
+}
+
+// ---------- 루프 ----------
+function tick() {
+  var now = Date.now();
+  var dt = Math.min(0.06, (now - last) / 1000); last = now;
+  if (hidden) { watchTick(now); return; }
+  vf = $.NSScreen.mainScreen.visibleFrame;
+  var right = vf.origin.x + vf.size.width, vfTop = vf.origin.y + vf.size.height;
+
+  var m = $.NSEvent.mouseLocation; // 화면 좌표 (아래가 0)
+  x = right - PW - 4;
+  var cx = x + PW / 2, cyd = yd + PH * 0.6, md = vfTop - m.y; // 위에서부터 잰 거리
+  var dist = Math.sqrt((m.x - cx) * (m.x - cx) + (md - cyd) * (md - cyd));
+  var near = !cfg.sleep && dist < 190;
+  sleepA += ((cfg.sleep ? (dist < 170 ? 0.65 : 0.38) : 0) - sleepA) * Math.min(1, dt * 6);
+  if (near && !wasNear && jumpY === 0) notice = 0.3;
+  wasNear = near;
+  if (now - bootAt > 15000) { watchTick(now); updateTick(now); } else pollJobs();
+  if (cur && now > cur.until) cur = null;
+  if (!cur && bubble === null && notices.length) nextNotice();
+  var speaking = bubble !== null && now < bubbleEnd;
+  if (bubble !== null && !speaking) bubble = null;
+  var talking = speaking || cur !== null;
+
+  walking = false;
+  var minY = 6, maxY = vf.size.height - PH - 4;
+  if (inputOpen && !inputPanel.isVisible) inputOpen = false;
+  if (inputOpen && now - inputAt > 500 && !inputPanel.isKeyWindow) { inputPanel.orderOut($()); inputOpen = false; }
+  var idle = !talking && !cfg.sleep && !inputOpen && !cur && !menuOpen;
+  if (!prank && idle && !near && now > nextPrank) startPrank(m, md, minY, maxY);
+  if (prank && !menuOpen) prankStep(dt, m, md, minY, maxY);
+  if (!near && !talking && !cfg.sleep && !inputOpen && !prank && !menuOpen) {
+    if (pause > 0) pause -= dt;
+    else {
+      walking = true;
+      var d = targetY - yd, stp = 46 * dt;
+      if (Math.abs(d) <= stp) { yd = targetY; pause = 1.5 + Math.random() * 4; targetY = minY + Math.random() * (maxY - minY); }
+      else yd += (d > 0 ? 1 : -1) * stp;
+    }
+  }
+  yd = Math.max(minY, Math.min(maxY, yd));
+  targetY = Math.max(minY, Math.min(maxY, targetY));
+  dir = targetY < yd ? -1 : 1;
+  walkT = walking ? walkT + dt : 0;
+  swayT += dt;
+  if (jumpV !== 0 || jumpY > 0) { jumpY += jumpV * dt; jumpV -= 1700 * dt; if (jumpY <= 0) { jumpY = 0; jumpV = 0; } }
+  if (notice > 0) notice -= dt;
+  lean = walking ? Math.sin(swayT * 2.2) * 3 : lean * 0.9;
+  if (now > blinkAt) { blinkEnd = now + 130; blinkAt = now + 2500 + Math.random() * 3800; }
+  var blink = now < blinkEnd;
+
+  var px = -1.5, py = dir * 2.4;
+  if (near) { var a = Math.atan2(md - cyd, m.x - cx); px = Math.cos(a) * 3.4; py = Math.sin(a) * 3.4; }
+
+  // 창: 화면 오른쪽, 혜민이 주변만
+  winTopD = Math.max(0, Math.round(yd - 110));
+  H = Math.round(Math.min(vf.size.height - winTopD, yd - winTopD + PH + 120));
+  winX = right - W; winY = vfTop - winTopD - H;
+  petLocalX = x - winX; petLocalY = yd - winTopD;
+  win.setFrameDisplay(rc(winX, winY, W, H), false);
+
+  // 마우스: 혜민이 위에서만 클릭을 받음
+  var lx = m.x - winX, ly = md - winTopD;
+  var over = ((!cfg.sleep || sleepA > 0.05) && hitBody(lx, ly)) || inRect(lx, ly, bubbleRect, 2);
+  if (over === ignoring) { ignoring = !over; win.setIgnoresMouseEvents(ignoring); }
+  // 예비: 창이 클릭을 못 받아도 마우스 버튼 상태로 알아챔
+  var buttons = $.NSEvent.pressedMouseButtons;
+  if (buttons && !prevButtons) pressOver = over;
+  if (!buttons && prevButtons && pressOver && Date.now() - lastClick > 400) {
+    var isRight = (prevButtons & 2) || ($.NSEvent.modifierFlags & (1 << 18));
+    handleClick(lx, ly, !!isRight, null);
+  }
+  prevButtons = buttons;
+
+  render(px, py, blink, talking);
+}
+
+// ---------- 개구쟁이 장난 ----------
+var prank = null, prankT = 0, prankSaid = false, offX = 0, spin = 0, shake = 0, tongue = false, wink = false, nextPrank = Date.now() + 25000;
+var BORED = ['심심해~ 누가 나랑 놀아 줄 사람?', '아무도 안 보지? 장난쳐야지 히히', '꼬리 흔들기 백 번 하는 중~', '벽 타기 세계 챔피언 혜민 등장!', '쉿… 나 지금 몰래 돌아다니는 중이야.'];
+function startPrank(m, md, minY, maxY) {
+  var kinds = ['peek', 'peek', 'dash', 'tongue', 'wink', 'spin', 'slip', 'sneeze', 'bored'];
+  var right = vf.origin.x + vf.size.width;
+  if (m.x > right - 520) kinds.push('chase');
+  prank = kinds[Math.floor(Math.random() * kinds.length)];
+  prankT = 0; prankSaid = false;
+  nextPrank = Date.now() + (40 + Math.random() * 60) * 1000;
+  switch (prank) {
+    case 'dash': targetY = (yd - minY > maxY - yd) ? minY : maxY; sayText('우다다다다!'); break;
+    case 'slip':
+      if (maxY - yd > 200) { targetY = yd + 220; sayText('으아아 미끄러졌다!'); } else { targetY = yd - 220; sayText('으쌰! 높이 점프!'); }
+      break;
+    case 'tongue': sayText('메롱~ 못 잡지롱'); break;
+    case 'wink': sayText(pick(['찡긋! 나 귀엽지?', '비밀인데… 나 오늘 기분 좋아!'])); break;
+    case 'spin': sayText('빙글빙글~ 어지러워!'); break;
+    case 'sneeze': sayText('에… 에… 에취!'); break;
+    case 'chase': sayText('마우스 잡으러 간다!'); break;
+    case 'bored': sayText(pick(BORED)); break;
+  }
+}
+function endPrank() { prank = null; offX = 0; spin = 0; shake = 0; tongue = false; wink = false; pause = 1.2; }
+function prankStep(dt, m, md, minY, maxY) {
+  prankT += dt;
+  var speed = 0;
+  switch (prank) {
+    case 'peek':
+      var hideX = PW * 0.8;
+      offX = prankT < 0.5 ? hideX * prankT / 0.5 : prankT < 2.6 ? hideX : prankT < 3 ? hideX * (3 - prankT) / 0.4 : 0;
+      if (prankT >= 3 && !prankSaid) { prankSaid = true; offX = 0; sayText('까꿍!'); }
+      if (prankT > 3.2) endPrank();
+      break;
+    case 'dash': speed = 300; if (prankT > 6) endPrank(); break;
+    case 'slip': speed = prankT < 0.1 ? 0 : 560; if (prankT > 3) endPrank(); break;
+    case 'tongue': tongue = prankT < 2.6; if (prankT > 2.6) endPrank(); break;
+    case 'wink': wink = prankT < 1.3; if (prankT > 1.3) endPrank(); break;
+    case 'spin': spin = Math.min(360, prankT / 0.9 * 360); if (prankT > 0.9) endPrank(); break;
+    case 'sneeze': shake = prankT > 0.5 && prankT < 1 ? Math.sin(prankT * 90) * 4 : 0; if (prankT > 1.1) endPrank(); break;
+    case 'chase':
+      targetY = Math.max(minY, Math.min(maxY, md - PH / 2));
+      speed = 230;
+      if (Math.abs(md - (yd + PH / 2)) < 50 && Math.abs(m.x - (x + PW / 2)) < 200) { sayText('잡았다! 히히'); endPrank(); }
+      else if (prankT > 3.5) { sayText('치… 놓쳤다.'); endPrank(); }
+      break;
+    default: endPrank();
+  }
+  if (speed > 0 && prank) {
+    walking = true;
+    var d = targetY - yd, stp = speed * dt;
+    if (Math.abs(d) <= stp) { yd = targetY; if (prank !== 'chase') endPrank(); }
+    else yd += (d > 0 ? 1 : -1) * stp;
+  }
+}
+
+// ---------- 말풍선 입력칸 ----------
+ObjC.registerSubclass({
+  name: 'HyeminInputPanel',
+  superclass: 'NSPanel',
+  methods: { 'canBecomeKeyWindow': { types: ['bool', []], implementation: function () { return true; } } }
+});
+var IW = 310, IH = 96;
+var inputOpen = false, inputAt = 0;
+var inputPanel = $.HyeminInputPanel.alloc.initWithContentRectStyleMaskBackingDefer(rc(0, 0, IW, IH), 0, 2, false);
+inputPanel.setOpaque(false); inputPanel.setBackgroundColor($.NSColor.clearColor); inputPanel.setHasShadow(true); inputPanel.setLevel(4);
+inputPanel.setHidesOnDeactivate(false);
+var inputBg = $.NSImageView.alloc.initWithFrame(rc(0, 0, IW, IH));
+(function () {
+  var img = $.NSImage.alloc.initWithSize($.NSMakeSize(IW, IH));
+  img.lockFocusFlipped(true);
+  var w = IW - 12, ty = IH / 2;
+  var p = $.NSBezierPath.bezierPathWithRoundedRectXRadiusYRadius(rc(1.5, 1.5, w - 3, IH - 3), 12, 12);
+  var tail = $.NSBezierPath.bezierPath; tail.moveToPoint(pt(w - 2, ty - 9)); tail.lineToPoint(pt(IW - 1, ty)); tail.lineToPoint(pt(w - 2, ty + 9)); tail.closePath;
+  col(255, 177, 92).setStroke; p.setLineWidth(3); p.stroke; tail.setLineWidth(3); tail.stroke;
+  WHITE.setFill; p.fill; tail.fill;
+  $.NSBezierPath.fillRect(rc(w - 5, ty - 8, 5, 16));
+  $('혜민이에게 물어봐!').drawAtPointWithAttributes(pt(14, 10), attrs(fSmallB, col(176, 82, 12)));
+  col(255, 210, 160).setFill; $.NSBezierPath.fillRect(rc(16, 62, w - 32, 1.5));
+  $('엔터: 묻기 · Esc: 닫기 · 프로그램·폴더 이름도 OK').drawAtPointWithAttributes(pt(14, 70), attrs($.NSFont.systemFontOfSize(10.5), col(150, 140, 130)));
+  img.unlockFocus;
+  inputBg.setImage(img);
+})();
+var inputField = $.NSTextField.alloc.initWithFrame(rc(14, IH - 62, IW - 46, 26));
+inputField.setBezeled(false); inputField.setBordered(false); inputField.setDrawsBackground(false); inputField.setFocusRingType(1);
+inputField.setFont($.NSFont.systemFontOfSize(15)); inputField.setTextColor(INK);
+inputField.setTarget(handler); inputField.setAction('submitAsk:');
+var inputView = $.NSView.alloc.initWithFrame(rc(0, 0, IW, IH));
+inputView.addSubview(inputBg); inputView.addSubview(inputField);
+inputPanel.setContentView(inputView);
+
+function showInput() {
+  if (cfg.sleep) { }
+  bubble = null;
+  var sx = winX + bodyC.x - bodyC.rx - 2 - IW, sy = winY + (H - bodyC.y) - IH / 2;
+  inputPanel.setFrameOrigin(pt(Math.max(vf.origin.x, sx), Math.max(vf.origin.y, sy)));
+  inputField.setStringValue('');
+  app.activateIgnoringOtherApps(true);
+  inputPanel.makeKeyAndOrderFront($());
+  inputPanel.makeFirstResponder(inputField);
+  inputOpen = true; inputAt = Date.now();
+}
+function submitAsk() {
+  var t = String(inputField.stringValue.js || '').trim();
+  inputPanel.orderOut($()); inputOpen = false;
+  if (t) ask(t);
+}
+
+// ---------- 자동 업데이트 ----------
+
+var UPD_BASE = 'https://raw.githubusercontent.com/yhm821600-web/-/hyemin-updates/hyemin/';
+var nextUpdate = Date.now() + 20000, updPending = null;
+function newer(a, b) {
+  var x = String(a).trim().split('.').map(Number), y = String(b).split('.').map(Number);
+  for (var i = 0; i < Math.max(x.length, y.length); i++) { var p = x[i] || 0, q2 = y[i] || 0; if (isNaN(p)) return false; if (p !== q2) return p > q2; }
+  return false;
+}
+function checkUpdate() {
+  runAsync('upd', "/usr/bin/curl -s -L --fail --max-time 60 " + q(UPD_BASE + 'version.txt?t=' + Date.now()), function (txt, code) {
+    if (code !== 0) return;
+    var lines = txt.replace(/\r/g, '').split('\n'), sha = null, note = '';
+    if (!newer(lines[0], VERSION)) return;
+    lines.forEach(function (l) { if (l.indexOf('mac ') === 0) sha = l.slice(4).trim().toLowerCase(); if (l.indexOf('note ') === 0) note = l.slice(5).trim(); });
+    if (!sha) return;
+    var dst = TMP + '/new.js';
+    runAsync('upddl', '/usr/bin/curl -s -L --fail --max-time 120 -o ' + q(dst) + ' ' + q(UPD_BASE + 'hyemin.js?t=' + Date.now()) + ' && shasum -a 256 ' + q(dst), function (out, c2) {
+      var got = (out.match(/^([0-9a-f]{64})/m) || [])[1];
+      if (c2 !== 0 || got !== sha) return;
+      updPending = { v: lines[0].trim(), note: note, file: dst, at: 0 };
+    });
+  });
+}
+function updateTick(now) {
+  if (now > nextUpdate) { nextUpdate = now + 3 * 36e5; checkUpdate(); }
+  if (!updPending) return;
+  if (!updPending.at) {
+    if (inputOpen || asking) return;
+    if (hidden) toggleHide();
+    sayText('새 버전 ' + updPending.v + ' 받았어! ' + (updPending.note ? updPending.note + ' ' : '') + '잠깐 갈아입고 올게~');
+    updPending.at = now + 5000;
+  } else if (now > updPending.at) {
+    var res = $.NSFileManager.defaultManager.currentDirectoryPath.js;
+    var appPath = res.replace(/\/Contents\/Resources\/?$/, '');
+    if (sh('cp ' + q(updPending.file) + ' ' + q(res + '/hyemin.js') + ' && echo ok') === null) { updPending = null; return; }
+    sh('(sleep 1.5; open ' + q(appPath) + ') >/dev/null 2>&1 &');
+    if (/hyemin/i.test(TMP) && TMP.length > 10) sh('rm -rf ' + q(TMP));
+    app.terminate($());
+  }
+}
+
+// ---------- 깨우기 브리핑 ----------
+if (cfg.city === undefined) { cfg.city = '여수'; cfg.lat = 34.7604; cfg.lon = 127.6622; }
+function curlGet(u) { return "/usr/bin/curl -s -L --fail --max-time 15 -A 'Mozilla/5.0' " + q(u); }
+function wakeBrief() {
+  var city = cfg.city, res = { w: undefined, s: undefined };
+  var done = function () {
+    if (res.w === undefined || res.s === undefined) return;
+    var w = res.w, st = res.s;
+    var text = (w ? w[1] : '') + (w ? '\n' : '') + (st || '증시 정보를 못 가져왔어');
+    var d = new Date();
+    showNow({ kind: 'brief', label: '혜민의 브리핑 · ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2),
+      who: w ? w[0] : city + ' 날씨를 못 가져왔어', text: text, maxLines: 4, width: 300,
+      buttons: [['날씨 보기', function () { sh('open ' + q('https://search.naver.com/search.naver?query=' + encodeURIComponent(city + ' 날씨'))); }],
+                ['증시 보기', function () { sh('open ' + q('https://m.stock.naver.com/')); }]] });
+  };
+  var wurl = 'https://api.open-meteo.com/v1/forecast?latitude=' + cfg.lat + '&longitude=' + cfg.lon +
+    '&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=1';
+  runAsync('wx', curlGet(wurl), function (out) { res.w = weatherLines(out, city); done(); });
+  runAsync('stk', curlGet('https://m.stock.naver.com/api/index/KOSPI/basic') + '; echo; echo @@S@@; ' + curlGet('https://m.stock.naver.com/api/index/KOSDAQ/basic') +
+    '; echo; echo @@S@@; ' + curlGet('https://query1.finance.yahoo.com/v8/finance/chart/%5EKS11?interval=1d&range=5d') +
+    '; echo; echo @@S@@; ' + curlGet('https://query1.finance.yahoo.com/v8/finance/chart/%5EKQ11?interval=1d&range=5d'), function (out) {
+    var p = out.split('@@S@@');
+    var a = naverIndex(p[0], '코스피') || yahooIndex(p[2], '코스피'), b = naverIndex(p[1], '코스닥') || yahooIndex(p[3], '코스닥');
+    var parts = [a, b].filter(Boolean);
+    res.s = parts.length ? parts.join(' · ') + (marketOpen() ? '' : ' (장 마감)') : null;
+    done();
+  });
+}
+function cityDialog() {
+  app.activateIgnoringOtherApps(true);
+  try {
+    var r = SA.displayDialog('날씨를 볼 지역 이름을 입력해 주세요. (예: 여수, 서울 강남, 부산)',
+      { defaultAnswer: cfg.city || '', buttons: ['취소', '저장'], defaultButton: '저장', cancelButton: '취소', withTitle: '혜민 · 날씨 지역' });
+    var name = String(r.textReturned).trim(); if (!name) return;
+    var tryName = function (nm, fallback) {
+      runAsync('geo', curlGet('https://geocoding-api.open-meteo.com/v1/search?count=1&language=ko&name=' + encodeURIComponent(nm)), function (out) {
+        var g = null; try { g = JSON.parse(out).results[0]; } catch (e) { }
+        if (!g) { if (fallback) tryName(fallback, null); else sayText("'" + name + "'을(를) 못 찾았어. 시·군 이름으로 다시 해 줄래?"); return; }
+        cfg.city = name; cfg.lat = g.latitude; cfg.lon = g.longitude; saveCfg();
+        sayText(name + ' 날씨로 바꿨어!');
+      });
+    };
+    tryName(name, name.indexOf(' ') > 0 ? name.split(' ')[0] : null);
+  } catch (e) { }
+}
+
+syncMenu();
+if (!cfg.top) setTop(false);
+var timer = $.NSTimer.timerWithTimeIntervalTargetSelectorUserInfoRepeats(0.033, handler, 'tick:', null, true);
+$.NSRunLoop.currentRunLoop.addTimerForMode(timer, $.NSRunLoopCommonModes);
+if (cfg.lastVersion !== VERSION) { cfg.lastVersion = VERSION; cfg.justInstalled = false; saveCfg(); sayText('혜민 ' + VERSION + ' 시작! 반가워~'); }
+else if (cfg.sleep) { }
+else if (cfg.on && !cfg.id && (cfg.mail || cfg.cal)) sayText("네이버 메일·캘린더 알림을 받으려면 나를 우클릭해서 '네이버 계정 설정'을 해 줘!");
+else say('hello');
+log('ui ready');
+app.run;
+
+}
+try { hyeminMain(); }
+catch (err) {
+  var A = Application.currentApplication(); A.includeStandardAdditions = true;
+  var msg = String(err) + (err && err.line ? ' (줄 ' + err.line + ')' : '');
+  try { A.doShellScript("echo \"$(date) CRASH: \"" + JSON.stringify(msg).replace(/[$`]/g, '') + " >> ~/Library/Logs/Hyemin.log"); } catch (e2) { }
+  try { A.displayDialog('혜민이 켜지다가 문제가 생겼어요.\n\n' + msg + '\n\n이 내용을 Claude에게 알려 주세요.', { buttons: ['확인'], defaultButton: '확인', withTitle: '혜민 ' + '오류', withIcon: 'caution' }); } catch (e3) { }
+}
