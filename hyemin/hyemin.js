@@ -196,6 +196,61 @@ function errorText(type, message) {
   return type ? 'Claude가 대답을 못 했어. 이유: ' + (message || type) : 'Claude에 연결하지 못했어. 인터넷 연결을 확인해 줘.';
 }
 
+// 메일 원문 앞부분 → 본문 미리보기
+function mailHeaderVal(head, name) {
+  var m = head.replace(/\n[ \t]+/g, ' ').match(new RegExp('^' + name + ':\\s*(.*)$', 'im'));
+  return m ? m[1].trim() : '';
+}
+function mailPartText(part, depth) {
+  if (depth > 4) return null;
+  var sep = part.indexOf('\n\n'); if (sep < 0) return null;
+  var head = part.slice(0, sep), body = part.slice(sep + 2);
+  var ctRaw = mailHeaderVal(head, 'Content-Type'), ct = ctRaw.toLowerCase();
+  if (ct.indexOf('multipart/') === 0) {
+    var bm = ctRaw.match(/boundary="?([^";]+)"?/i); if (!bm) return null;
+    var parts = body.split('--' + bm[1]).slice(1), html = null;
+    for (var i = 0; i < parts.length; i++) {
+      var pp = parts[i].replace(/^[\n-]+/, '');
+      var pct = mailHeaderVal(pp.split('\n\n')[0], 'Content-Type').toLowerCase();
+      if (pct.indexOf('text/plain') === 0 || pct.indexOf('multipart/') === 0) { var t = mailPartText(pp, depth + 1); if (t && t.trim()) return t; }
+      else if (pct.indexOf('text/html') === 0 && html === null) html = mailPartText(pp, depth + 1);
+    }
+    return html;
+  }
+  if (ct && ct.indexOf('text/') !== 0) return null;
+  var cte = mailHeaderVal(head, 'Content-Transfer-Encoding').toLowerCase();
+  var cm = ct.match(/charset="?([^";]+)/i), cs = cm ? cm[1] : 'utf-8';
+  var text;
+  if (cte.indexOf('base64') >= 0) {
+    var b = body.replace(/[^A-Za-z0-9+\/=]/g, ''), eq = b.indexOf('=');
+    if (eq > 0) { var e2 = eq; while (e2 < b.length && b[e2] === '=') e2++; b = b.slice(0, e2); }
+    b = b.slice(0, b.length - b.length % 4);
+    text = decodeB64(b, cs) || '';
+  } else if (cte.indexOf('quoted') >= 0) {
+    var t2 = body.replace(/=\n/g, ''), bytes = [];
+    for (var j = 0; j < t2.length; j++) {
+      if (t2[j] === '=' && /^[0-9A-Fa-f]{2}$/.test(t2.substr(j + 1, 2))) { bytes.push(parseInt(t2.substr(j + 1, 2), 16)); j += 2; }
+      else { var cc = t2.charCodeAt(j); if (cc < 128) bytes.push(cc); else unescape(encodeURIComponent(t2[j])).split('').forEach(function (x) { bytes.push(x.charCodeAt(0)); }); }
+    }
+    text = decodeB64(bytesToB64(bytes), cs) || '';
+  } else text = body;
+  if (ct.indexOf('text/html') === 0 || /<(html|body|div|p|br|table)[\s>]/i.test(text)) {
+    text = text.replace(/<(style|script|head)[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/p>|<\/div>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
+    text = unxml(text);
+  }
+  return text.trim();
+}
+function mailPreview(raw, max) {
+  max = max || 140;
+  try {
+    raw = String(raw || '').replace(/\r\n/g, '\n');
+    var st = raw.indexOf('{'); if (st >= 0) { var nl = raw.indexOf('\n', st); if (nl > 0 && nl - st < 12) raw = raw.slice(nl + 1); }
+    var t = mailPartText(raw, 0); if (!t) return '';
+    t = t.replace(/\s+/g, ' ').trim();
+    return t.length > max ? t.slice(0, max - 1) + '…' : t;
+  } catch (e) { return ''; }
+}
+
 // ---------- 혜민에게 묻기 (Claude API + 컴퓨터 안 찾기) ----------
 var asking = false;
 var KNOWN = { '바탕화면': '~/Desktop', 'desktop': '~/Desktop', '다운로드': '~/Downloads', 'downloads': '~/Downloads', '문서': '~/Documents', 'documents': '~/Documents',
@@ -485,7 +540,7 @@ function tryLocal(question, finish) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '5.6';
+var VERSION = '5.7';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -658,6 +713,7 @@ ObjC.registerSubclass({
     'quit:': { types: ['void', ['id']], implementation: function () { cfg.posx = x; cfg.posy = yd; saveCfg(); if (/hyemin/i.test(TMP) && TMP.length > 10) sh('rm -rf ' + q(TMP)); app.terminate($()); } },
     'notiOn:': { types: ['void', ['id']], implementation: function () { setOn(!cfg.on); } },
     'kMail:': { types: ['void', ['id']], implementation: function () { cfg.mail = !cfg.mail; changed(); sayText('네이버 메일 알림 ' + (cfg.mail ? '켰어!' : '껐어.')); } },
+    'kClock:': { types: ['void', ['id']], implementation: function () { cfg.clock = cfg.clock === false; changed(); sayText('정각·점심 알림 ' + (cfg.clock ? '켰어!' : '껐어.')); } },
     'kCal:': { types: ['void', ['id']], implementation: function () { cfg.cal = !cfg.cal; changed(); sayText('네이버 캘린더 알림 ' + (cfg.cal ? '켰어!' : '껐어.')); } },
     'kSms:': { types: ['void', ['id']], implementation: function () { cfg.sms = !cfg.sms; changed(); sayText('문자 알림 ' + (cfg.sms ? '켰어!' : '껐어.')); } },
     'kKakao:': { types: ['void', ['id']], implementation: function () { cfg.kakao = !cfg.kakao; changed(); sayText('카카오톡 알림 ' + (cfg.kakao ? '켰어!' : '껐어.')); } },
@@ -719,8 +775,8 @@ petMenu.addItem(item('안부 물어봐', 'hello:'));
 petMenu.addItem($.NSMenuItem.separatorItem);
 var notiHead = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('알림 켜기·끄기', null, ''); notiHead.setEnabled(false); petMenu.addItem(notiHead);
 petMenu.setAutoenablesItems(false);
-var miOn = item('모든 알림', 'notiOn:'), miKakao = item('카카오톡 알림', 'kKakao:'), miSms = item('문자 알림', 'kSms:'), miMail = item('네이버 메일 알림', 'kMail:'), miCal = item('네이버 캘린더 알림', 'kCal:');
-[miOn, miKakao, miSms, miMail, miCal].forEach(function (m) { petMenu.addItem(m); });
+var miClock = item('정각·점심 알림', 'kClock:'), miOn = item('모든 알림', 'notiOn:'), miKakao = item('카카오톡 알림', 'kKakao:'), miSms = item('문자 알림', 'kSms:'), miMail = item('네이버 메일 알림', 'kMail:'), miCal = item('네이버 캘린더 알림', 'kCal:');
+[miOn, miKakao, miSms, miMail, miCal, miClock].forEach(function (m) { petMenu.addItem(m); });
 petMenu.addItem($.NSMenuItem.separatorItem);
 petMenu.addItem(item('네이버 메일 알림 연결…', 'account:'));
 petMenu.addItem(item('Claude API 키 설정…', 'apikey:'));
@@ -812,7 +868,7 @@ function syncMenu() {
   miSleep.setTitle(cfg.sleep ? '깨우기' : '잠자기'); traySleep.setTitle(cfg.sleep ? '깨우기' : '잠자기');
   miOn.setState(cfg.on ? 1 : 0); trayOn.setState(cfg.on ? 1 : 0);
   miOn.setTitle('모든 알림 · ' + (cfg.on ? '켜짐' : '꺼짐'));
-  [[miKakao, '카카오톡 알림', cfg.kakao], [miSms, '문자 알림', cfg.sms], [miMail, '네이버 메일 알림', cfg.mail], [miCal, '네이버 캘린더 알림', cfg.cal]].forEach(function (p) {
+  [[miKakao, '카카오톡 알림', cfg.kakao], [miSms, '문자 알림', cfg.sms], [miMail, '네이버 메일 알림', cfg.mail], [miCal, '네이버 캘린더 알림', cfg.cal], [miClock, '정각·점심 알림', cfg.clock !== false]].forEach(function (p) {
     var on = p[2] && cfg.on; p[0].setState(on ? 1 : 0); p[0].setTitle(p[1] + ' · ' + (on ? '켜짐' : '꺼짐')); p[0].setEnabled(cfg.on);
   });
 }
@@ -1176,7 +1232,7 @@ function bubbleShape(bx, by, w, h, tipY) {
   WHITE.setFill; p.fill; tail.fill;
   $.NSBezierPath.fillRect(bubbleRight ? rc(bx, ty - 7, 3, 14) : rc(bx + w - 3, ty - 7, 3, 14));
 }
-var ACCENT = { find: col(90, 70, 160), brief: col(0, 120, 200), answer: col(176, 82, 12), mail: col(3, 160, 84), cal: col(0, 132, 255), kakao: col(120, 95, 0), sms: col(176, 82, 12) };
+var ACCENT = { find: col(90, 70, 160), brief: col(0, 120, 200), answer: col(176, 82, 12), mail: col(3, 160, 84), cal: col(0, 132, 255), kakao: col(120, 95, 0), sms: col(176, 82, 12), lunch: col(220, 90, 40), clock: col(90, 90, 200) };
 var paraTrunc = $.NSMutableParagraphStyle.alloc.init; paraTrunc.setLineBreakMode(4);
 var paraWrap = $.NSMutableParagraphStyle.alloc.init; paraWrap.setLineBreakMode(0);
 function drawNotice(n, tipX, tipY) {
@@ -1184,7 +1240,7 @@ function drawNotice(n, tipX, tipY) {
   var aLabel = attrs(fSmallB, ACCENT[n.kind] || col(176, 82, 12), paraTrunc), aWho = attrs(fBold, INK, paraTrunc), aText = attrs(fText, col(80, 70, 64), paraWrap);
   var lh = 15, wh = 19, th = 17;
   var textH = 0;
-  if (n.text) { var r = $(n.text).boundingRectWithSizeOptionsAttributes($.NSMakeSize(inner, 1000), 1, aText); textH = Math.min(th * (n.maxLines || 2), Math.ceil(r.size.height)); }
+  if (n.text) { var r = $(n.text).boundingRectWithSizeOptionsAttributes($.NSMakeSize(inner, 1000), 1, aText); textH = Math.min(th * (n.maxLines || 4), Math.ceil(r.size.height)); }
   var btnH = 26, btnW = 58;
   var btns = n.buttons || (n.open ? [['열기', n.open]] : []);
   var h = pad + lh + 2 + wh + (textH ? 2 + textH : 0) + 8 + btnH + pad * 0.8;
@@ -1326,6 +1382,41 @@ function petRect() { return { x: petLocalX, y: petLocalY - jumpY, w: PW, h: PH }
 
 // ---------- 알림 ----------
 var notices = [], cur = null, btnRects = [];
+// ---------- 정각 알림 · 점심 알림 ----------
+var lastChime = -1, lastLunch = '', DOW = ['일', '월', '화', '수', '목', '금', '토'];
+function pickOne(a) { return a[Math.floor(Math.random() * a.length)]; }
+function clockTick(d) {
+  if (cfg.clock === false || !cfg.on) return;
+  var date = (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + DOW[d.getDay()] + ')';
+  var key = d.getDate() * 100 + d.getHours();
+  if (d.getMinutes() === 0 && d.getSeconds() < 30 && lastChime !== key) {
+    lastChime = key;
+    if (d.getHours() >= 7 && d.getHours() <= 22) {
+      var h = d.getHours(), h12 = h % 12 === 0 ? 12 : h % 12;
+      push({ kind: 'clock', label: '정각 알림 · ' + date, who: (h < 12 ? '오전 ' : '오후 ') + h12 + '시 정각!', text: hourLine(h), maxLines: 3 });
+    }
+  }
+  var lk = d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
+  if (d.getHours() === 11 && d.getMinutes() === 30 && lastLunch !== lk) {
+    lastLunch = lk;
+    push({ kind: 'lunch', label: '점심 알림 · 11:30', who: '점심시간이야!', text: lunchLine(d), maxLines: 6 });
+    try { moodFor('love', 4); } catch (e) { }
+  }
+}
+function hourLine(h) {
+  var fixed = { 7: '좋은 아침! 오늘 하루도 힘내자~', 8: '출근 완료? 오늘도 안전이 제일이야!', 9: '본격 업무 시작! 커피 한 잔 어때?', 10: '잠깐 일어나서 어깨 쭉 펴 보자.',
+    12: '점심 맛있게 먹고 있지?', 13: '오후 시작! 식곤증 조심~', 15: '오후 3시, 간식 타임! 물도 한 잔.', 17: '조금만 더 힘내! 마무리 시간이 다가와.', 18: '퇴근 시간! 오늘도 정말 수고했어.', 22: '늦었어~ 푹 자야 내일도 안전해.' };
+  return fixed[h] || pickOne(['물 한 잔 마시자!', '눈 잠깐 쉬어 주기~ 먼 곳 바라보기!', '허리 쭉 펴고 스트레칭!', '잘하고 있어, 대박!', '깊게 숨 한 번 쉬자~']);
+}
+function lunchLine(d) {
+  var intro = ['벌써 11시 30분! 오전 일하느라 고생 많았어.', '배꼽시계 울리는 시간이야. 꼬르륵~ 멍!', '오전 현장 고생했어! 든든하게 먹고 오후도 안전하게!', '손 씻고 밥 먹으러 가자~ 나도 같이 가고 싶다!', '점심 생각나지? 맛있는 거 먹고 힘내자!'];
+  var m = d.getMonth() + 1, menu;
+  if (m === 12 || m <= 2) menu = ['뜨끈한 김치찌개', '얼큰한 짬뽕', '돼지국밥', '갈비탕', '순대국', '부대찌개', '칼국수', '굴국밥 (겨울 여수는 굴이지!)', '동태탕', '떡만둣국', '뼈해장국'];
+  else if (m >= 6 && m <= 8) menu = ['시원한 물냉면', '콩국수', '물회', '비빔국수', '삼계탕 (이열치열!)', '메밀소바', '열무비빔밥'];
+  else menu = ['제육볶음', '비빔밥', '돈까스', '백반 한 상', '생선구이 정식', '쌈밥', '짜장면', '김치볶음밥', '된장찌개', '서대회무침 (여수 별미!)'];
+  var tip = ['식후엔 10분 산책 어때?', '물도 한 컵 꼭 챙겨 마셔!', '과식하면 오후에 졸려~ 적당히!', '오후 작업 전에 스트레칭 한 번 하고 시작하자!', '밥 먹고 와서 안전모 끈 다시 확인!', '천천히 꼭꼭 씹어 먹기~'];
+  return pickOne(intro) + '\n오늘 추천 메뉴: ' + pickOne(menu) + '\n' + pickOne(tip);
+}
 function push(n) { if (!cfg.on) return; notices.push(n); if (notices.length > 20) notices.shift(); }
 function nextNotice() { cur = notices.shift() || null; if (cur) { cur.until = Date.now() + 25000; if (jumpY === 0) jumpV = 520; } }
 function openUrl(u) { return function () { sh('open ' + q(u)); }; }
@@ -1356,7 +1447,16 @@ function checkMail() {
     runAsync('mailfetch', curl() + IMAP + "-X 'UID FETCH " + fresh.slice(-3).join(',') + " (BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)])'", function (raw) {
       var heads = imapHeaders(raw), open = openUrl('https://mail.naver.com/');
       if (fresh.length > 3) push({ kind: 'mail', label: '네이버 메일', who: '새 메일 ' + fresh.length + '통', text: heads.length ? heads[heads.length - 1][0] + ' 외' : '', open: open });
-      else heads.forEach(function (h) { push({ kind: 'mail', label: '네이버 메일', who: h[0], text: h[1], open: open }); });
+      else {
+        var ids = fresh.slice(-3);
+        heads.forEach(function (h, i) {
+          if (i >= ids.length) { push({ kind: 'mail', label: '네이버 메일', who: h[0], text: h[1], maxLines: 5, open: open }); return; }
+          runAsync('mailbody' + i, curl() + IMAP + "-X 'UID FETCH " + ids[i] + " (BODY.PEEK[]<0.20000>)'", function (body) {
+            var pv = mailPreview(body);
+            push({ kind: 'mail', label: '네이버 메일', who: h[0], text: h[1] + (pv ? '\n' + pv : ''), maxLines: 5, open: open });
+          });
+        });
+      }
     });
   });
 }
@@ -1487,6 +1587,7 @@ function tick() {
   var now = Date.now();
   var dt = Math.min(0.06, (now - last) / 1000); last = now;
   hotkeyTick();
+  try { clockTick(new Date()); } catch (e) { }
   if (hidden) { watchTick(now); return; }
   vf = $.NSScreen.mainScreen.visibleFrame;
   var right = vf.origin.x + vf.size.width, vfTop = vf.origin.y + vf.size.height;

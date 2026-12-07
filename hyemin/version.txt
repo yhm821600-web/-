@@ -1,4 +1,4 @@
-5.6
-win f61530f39a8ffb2751bb3b332104213042ee48a33a7e310833fa808809d24842
-mac 91ce29a60d850b4f551593b9fe524fd15bc9f92b4c9f685da1cb38df1e40b724
-note 대화창이 생겼어! 종료라고 쓸 때까지 계속 이야기해
+5.7
+win cbcdb385f4b2f092b790b9b37cec00fd44fdae2044c54a3fdfacc6a1f61c4cd5
+mac c9d5001ba0e193e5a067d1cb4f6b2ca23a8f758bac20a9eb1563510d1d6e3588
+note 알림 미리보기, 정각 알림, 11:30 점심 알림!
