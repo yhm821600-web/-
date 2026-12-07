@@ -206,7 +206,7 @@ var BUILTIN = { '계산기': 'Calculator', '메모': 'Notes', '메모장': 'Text
 
 function claudeSystem() {
   var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
-  return "너는 '혜민'이야. 사용자의 macOS 컴퓨터 화면 오른쪽 벽을 기어 다니는 주황색 꼬마 도마뱀(게코) 데스크톱 펫이지만, 대답은 Claude처럼 정확하고 알차게 해 줘. " +
+  return (petName() === '대박' ? "너는 '대박'이야. 분홍 털옷을 입은 하얀 복슬강아지 데스크톱 펫이고 사용자의 macOS 화면 위를 돌아다녀. 가끔 '멍!' 하고 귀엽게 말하지만," : "너는 '혜민'이야. 사용자의 macOS 컴퓨터 화면 오른쪽 벽을 기어 다니는 주황색 꼬마 도마뱀(게코) 데스크톱 펫이지만,") + " 대답은 Claude처럼 정확하고 알차게 해 줘. " +
     '사용자는 한국에 있어. 질문 앞의 [지금: …]이 현재 시각이야. 앞서 나눈 대화가 있으면 이어지는 질문으로 이해해.\n' +
     '규칙: 한국어 반말, 다정하고 또렷하게. 말풍선에 보이니까 핵심부터 3~8문장, 필요하면 줄바꿈(\\n)으로 나눠. 마크다운 기호(#, **, 표)는 쓰지 마.\n' +
     '날씨·뉴스·가격·일정처럼 최신 정보가 필요하면 web_search 도구로 확인하고 대답해. 질문에 [실시간 데이터]가 붙어 있으면 그 값을 그대로 믿고 써. 모르는 건 지어내지 마.\n' +
@@ -255,7 +255,7 @@ function openClaude(question) {
 }
 function buildAnswer(question, text, targets, url) {
   var pj = curProject();
-  var n = { kind: 'answer', label: '혜민의 대답' + (pj.id !== 'general' ? ' · ' + pj.name : ''), who: question, text: text, maxLines: 14, width: 340, buttons: [] };
+  var n = { kind: 'answer', label: petName() + '의 대답' + (pj.id !== 'general' ? ' · ' + pj.name : ''), who: question, text: text, maxLines: 14, width: 340, buttons: [] };
   targets.slice(0, 1).forEach(function (t) { n.buttons.push(['열기 · ' + short(t.label, 10), openTarget(t)]); });
   if (url) n.buttons.push(['열기', function () { sh('open ' + q(url)); }]);
   n.buttons.push(['이어서 묻기', function () { showInput(); }]);
@@ -451,7 +451,7 @@ function tryLocal(question, finish) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '5.1';
+var VERSION = '5.2';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -659,7 +659,7 @@ function item(title, sel) {
   return it;
 }
 var petMenu = $.NSMenu.alloc.initWithTitle('혜민');
-var head = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('혜민이에게…', null, '');
+var head = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent(petCall() + '에게…', null, '');
 head.setEnabled(false);
 petMenu.addItem(head);
 var miAskItem = item('혜민에게 물어보기…', 'ask:'); petMenu.addItem(miAskItem);
@@ -674,7 +674,7 @@ var projMenu = $.NSMenu.alloc.initWithTitle('프로젝트'); projMenu.setAutoena
 miProjects.setSubmenu(projMenu); petMenu.addItem(miProjects);
 var miSleep = item('잠자기', 'sleep:'); petMenu.addItem(miSleep);
 var charMenu = $.NSMenu.alloc.initWithTitle('캐릭터'), miCharItem = item('캐릭터', null);
-var miDog = item('강아지', 'charDog:'), miGecko = item('도마뱀', 'charGecko:');
+var miDog = item('강아지 · 대박이', 'charDog:'), miGecko = item('도마뱀 · 혜민이', 'charGecko:');
 charMenu.addItem(miDog); charMenu.addItem(miGecko); miCharItem.setSubmenu(charMenu); petMenu.addItem(miCharItem);
 var miFixed = item('위치 고정 (끌어서 옮기기만)', 'fixOn:'), miRoam = item('돌아다니기', 'fixOff:'); petMenu.addItem(miFixed); petMenu.addItem(miRoam);
 petMenu.addItem($.NSMenuItem.separatorItem);
@@ -714,7 +714,7 @@ function drawMenuIcon() {
   icon = $.NSImage.alloc.initWithSize($.NSMakeSize(18, 18));
   icon.lockFocusFlipped(true);
   if (cfg.character === 'gecko') drawGecko(0.5, 0, 0.175, { walking: false, walkT: 0, swayT: 0, px: 0, py: 1 });
-  else drawDog(-0.6, -0.4, 0.27, { walking: false, walkT: 0, swayT: 0, px: 0, py: 1 });
+  else drawDog(0.3, 2.8, 0.22, { walking: false, walkT: 0, swayT: 0, px: 0, py: 1 });
   icon.unlockFocus;
   icon.setTemplate(false);
   if (typeof status !== 'undefined' && status) status.button.setImage(icon);
@@ -937,6 +937,7 @@ function drawDog(ox, oy, k, o) {
     oval(lx - 0.5, ly - 0.5, 15, 21, FUR_S); oval(lx, ly, 14, 20, FUR); oval(lx - 1, ly - 4, 16, 8, PINK_D);
     oval(lx + 3, ly + 17.5, 2, 2, DINK); oval(lx + 6.5, ly + 18.2, 2, 2, DINK); oval(lx + 10, ly + 17.5, 2, 2, DINK);
   });
+  xf(36, 58 + bob, 1.32, 1.32, 0); xf(-36, -58 - bob, 1, 1, 0);
   var hy = bob + (o.sleeping ? 4 : 0);
   puff(FUR_S, 36, 36 + hy, 25, 16, 3.2, 0.2); puff(FUR, 35.5, 35.5 + hy, 24, 16, 3, 0.45);
   var es = Math.sin(o.swayT * 3) * 4;
@@ -1026,7 +1027,7 @@ function drawPet(px, py, blink, talking, sleeping) {
   if (walking) oy += Math.sin(walkT * 18) * 0.8 * k;
   if (cfg.character !== 'gecko') {
     var fr = px > 1.2;
-    bodyC = { x: ox + (fr ? 52 : 48) * k, y: oy + 58 * k, rx: 40 * k, ry: 38 * k };
+    bodyC = { x: ox + (fr ? 52 : 48) * k, y: oy + 52 * k, rx: 44 * k, ry: 46 * k };
     drawDog(ox, oy, k, { walking: walking, walkT: walkT, swayT: swayT, stretch: jumpV > 0, blink: blink, px: px, py: py, talking: talking, sleeping: sleeping, tongue: tongue, wink: wink, spin: spin, facingRight: fr, mood: dogMood() });
     return { ox: ox, oy: oy, k: k };
   }
@@ -1167,10 +1168,12 @@ function mouseUpAt(e) {
     sayText(pick(['여기 좋다!', '새 자리 마음에 들어~', cfg.fixed ? '여기 딱 붙어 있을게!' : '여기서부터 다시 돌아다닐게!']));
   } else showInput();
 }
+function petCall() { return cfg.character === 'gecko' ? '혜민이' : '대박이'; }
+function petName() { return cfg.character === 'gecko' ? '혜민' : '대박'; }
 function setChar(c) {
-  cfg.character = c; saveCfg(); syncMenu();
+  cfg.character = c; try { head.setTitle(petCall() + '에게…'); } catch (e) { } saveCfg(); syncMenu();
   try { drawMenuIcon(); } catch (e) { }
-  sayText(c === 'gecko' ? '도마뱀 혜민 등장!' : '멍! 강아지 혜민이야~');
+  sayText(c === 'gecko' ? '도마뱀 혜민 등장!' : '멍! 나는 대박이야~');
 }
 function setFixed(v) {
   cfg.fixed = v; cfg.posx = x; cfg.posy = yd; saveCfg(); syncMenu();
@@ -1595,7 +1598,7 @@ function showInput() {
   inputPanel.setFrameOrigin(pt(Math.max(vf.origin.x, sx), Math.max(vf.origin.y, sy)));
   inputField.setStringValue('');
   var pj = curProject(), turns = (pj.history || []).length;
-  inputTitle.setStringValue((pj.id !== 'general' ? '[' + pj.name + '] ' : '') + (turns ? '이어서 물어봐! (대화 ' + turns + '개 기억 중)' : '혜민이에게 물어봐!'));
+  inputTitle.setStringValue((pj.id !== 'general' ? '[' + pj.name + '] ' : '') + (turns ? '이어서 물어봐! (대화 ' + turns + '개 기억 중)' : petCall() + '에게 물어봐!'));
   app.activateIgnoringOtherApps(true);
   inputPanel.makeKeyAndOrderFront($());
   inputPanel.makeFirstResponder(inputField);
