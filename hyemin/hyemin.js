@@ -547,7 +547,7 @@ function tryLocal(question, finish) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '6.2';
+var VERSION = '6.3';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -1025,12 +1025,12 @@ function drawDog(ox, oy, k, o) {
   if (o.climb) {
     xf(50, 60, 1, 1, o.wallRight ? 7 : -7); xf(-50, -60, 1, 1, 0);
     cl = o.walking ? Math.sin(o.walkT * 8) : 0;
-    save(); xf(50, 97, 0.816, 0.816, 0); xf(-50, -97, 1, 1, 0);
+    save(); xf(50, 97, 1.36, 1.36, 0); xf(-50, -97, 1, 1, 0);
     climbBody(cl, o.walking, o.swayT, FUR, FUR_S, PINK, PINK_D, DINK);
     restore();
   } else {
     oval(26, 92, 48, 7, col(0, 0, 0, 0.2));
-    save(); xf(55, 97, 0.68, 0.68, 0); xf(-55, -97, 1, 1, 0);
+    save(); xf(55, 97, 1.36, 1.36, 0); xf(-55, -97, 1, 1, 0);
     var wag = Math.sin(o.swayT * (o.walking ? 9 : 4)) * (o.walking ? 14 : 8);
     save(); xf(84, 62 + bob, 1, 1, -35 + wag);
     puff(FUR_S, 0, -12, 11, 9, 3.5, 0.3); puff(FUR, -0.5, -12.5, 10, 9, 3, 0.6);
@@ -1051,7 +1051,7 @@ function drawDog(ox, oy, k, o) {
     restore();
   }
   save();
-  xf(50, 31 + bob, 1.6, 1.6, 0); xf(-35.5, -35.5 - bob, 1, 1, 0);
+  xf(50, 25 + bob, 1.6, 1.6, 0); xf(-35.5, -35.5 - bob, 1, 1, 0);
   var hy = bob + (o.sleeping ? 4 : 0);
   puff(FUR_S, 36, 36 + hy, 25, 16, 3.2, 0.2); puff(FUR, 35.5, 35.5 + hy, 24, 16, 3, 0.45);
   var es = Math.sin(o.swayT * 3) * 4;
@@ -1151,11 +1151,11 @@ function wxScarf(swayT) {
 function wxUmbrella(swayT, storm) {
   var tilt = Math.sin(swayT * 1.6) * 4 + (storm ? Math.sin(swayT * 7) * 5 : 0);
   save(); xf(50, 70, 1, 1, tilt); xf(-50, -70, 1, 1, 0);
-  strokeLine([[50, -18], [50, 70]], 2.2, col(90, 70, 60));
+  strokeLine([[50, -26], [50, 70]], 2.2, col(90, 70, 60));
   var cs = [col(255, 120, 150), col(255, 210, 90), col(120, 190, 255)];
-  for (var i = 0; i < 6; i++) epie(50, -16, 54, 26, 180 + i * 30, 30, cs[i % 3]);
-  epie(36, -26, 30, 10, 200, 60, col(255, 255, 255, 0.27));
-  oval(48, -24, 4, 5, col(90, 70, 60));
+  for (var i = 0; i < 6; i++) epie(50, -24, 54, 26, 180 + i * 30, 30, cs[i % 3]);
+  epie(36, -34, 30, 10, 200, 60, col(255, 255, 255, 0.27));
+  oval(48, -32, 4, 5, col(90, 70, 60));
   restore();
 }
 function wxFx(wx, swayT) {
@@ -1163,7 +1163,7 @@ function wxFx(wx, swayT) {
   if (wx === 'rain' || wx === 'storm') {
     for (i = 0; i < 14; i++) {
       x0 = (i * 37 % 130) - 15; y0 = ((swayT * 90 + i * 53) % 130) - 30;
-      if (x0 > -4 && x0 < 104 && y0 < 2) continue;
+      if (x0 > -4 && x0 < 104 && y0 < -6) continue;
       strokeLine([[x0, y0], [x0 - 2, y0 + 7]], 1.6, col(120, 170, 240, 0.67));
     }
   }
@@ -1501,6 +1501,11 @@ function clockTick(d) {
     }
   }
   var lk = d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
+  if (d.getHours() === 16 && d.getMinutes() === 40 && lastOff !== lk) {
+    lastOff = lk;
+    push({ kind: 'lunch', label: '퇴근 준비 · 16:40', who: '퇴근 준비할 시간이야!', text: offLine(), maxLines: 6 });
+    try { moodFor('happy', 4); } catch (e) { }
+  }
   if (d.getHours() === 11 && d.getMinutes() === 30 && lastLunch !== lk) {
     lastLunch = lk;
     push({ kind: 'lunch', label: '점심 알림 · 11:30', who: '점심시간이야!', text: lunchLine(d), maxLines: 6 });
@@ -1511,6 +1516,15 @@ function hourLine(h) {
   var fixed = { 7: '좋은 아침! 오늘 하루도 힘내자~', 8: '출근 완료? 오늘도 안전이 제일이야!', 9: '본격 업무 시작! 커피 한 잔 어때?', 10: '잠깐 일어나서 어깨 쭉 펴 보자.',
     12: '점심 맛있게 먹고 있지?', 13: '오후 시작! 식곤증 조심~', 15: '오후 3시, 간식 타임! 물도 한 잔.', 17: '조금만 더 힘내! 마무리 시간이 다가와.', 18: '퇴근 시간! 오늘도 정말 수고했어.', 22: '늦었어~ 푹 자야 내일도 안전해.' };
   return fixed[h] || pickOne(['물 한 잔 마시자!', '눈 잠깐 쉬어 주기~ 먼 곳 바라보기!', '허리 쭉 펴고 스트레칭!', '잘하고 있어, 대박!', '깊게 숨 한 번 쉬자~']);
+}
+var lastOff = '';
+function offLine() {
+  var intro = ['20분 뒤면 퇴근이야! 오늘도 고생 많았어.', '슬슬 마무리할 시간~ 멍멍!', '오늘 하루도 무사히! 이제 정리하자.', '퇴근이 코앞이야! 조금만 더 힘내!', '오늘도 안전하게 잘 끝냈어. 대박!'];
+  var todo = ['공구·장비 제자리에 정리하기', '작업장 정리정돈하고 통로 확보하기', '전원·가스 밸브 잠겼는지 확인하기', '오늘 작업일보 마무리하기', '내일 작업 계획 한 번 훑어보기', '열어 둔 파일 저장하기', '개구부·안전난간 마지막 점검하기', '화기작업 장소 잔불 확인하기'];
+  var a = todo.slice(), pick = [];
+  for (var i = 0; i < 3; i++) pick.push('· ' + a.splice(Math.floor(Math.random() * a.length), 1)[0]);
+  var end = ['퇴근길 운전 조심해!', '집에 가서 푹 쉬어~', '오늘 저녁은 맛있는 거 먹자!', '내일 또 보자! 멍!'];
+  return pickOne(intro) + '\n' + pick.join('\n') + '\n' + pickOne(end);
 }
 function lunchLine(d) {
   var intro = ['벌써 11시 30분! 오전 일하느라 고생 많았어.', '배꼽시계 울리는 시간이야. 꼬르륵~ 멍!', '오전 현장 고생했어! 든든하게 먹고 오후도 안전하게!', '손 씻고 밥 먹으러 가자~ 나도 같이 가고 싶다!', '점심 생각나지? 맛있는 거 먹고 힘내자!'];
