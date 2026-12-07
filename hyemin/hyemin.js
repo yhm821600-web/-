@@ -338,9 +338,12 @@ function findCommand(term) {
   bubble = "'" + term + "' 찾는 중… 잠깐만!"; bubbleEnd = Date.now() + 60000; if (jumpY === 0) jumpV = 520;
   if (chatVisible()) chatThink("'" + term + "' 내 컴퓨터에서 찾는 중…");
   var c = mdq(term);
-  var cmd = 'mdfind -onlyin "$HOME" "kMDItemDisplayName == \'*' + c + '*\'cd && kMDItemContentType == public.folder" 2>/dev/null | grep -v "/Library/" | head -100; ' +
-    'mdfind -onlyin "$HOME" "kMDItemDisplayName == \'*' + c + '*\'cd" 2>/dev/null | grep -v "/Library/" | head -300; echo @@C@@; ' +
-    'mdfind -onlyin "$HOME" ' + q(term) + ' 2>/dev/null | grep -v "/Library/" | head -300';
+  // 내 폴더 + OneDrive·iCloud 등 클라우드 폴더(~/Library/CloudStorage)까지
+  var ROOTS = 'for r in "$HOME" "$HOME"/Library/CloudStorage/*; do [ -d "$r" ] && ', SKIP = ' 2>/dev/null; done | grep -v -E "/Library/([^C]|C[^l])"';
+  var cmd = ROOTS + 'mdfind -onlyin "$r" "kMDItemDisplayName == \'*' + c + '*\'cd && kMDItemContentType == public.folder"' + SKIP + ' | head -100; ' +
+    ROOTS + 'mdfind -onlyin "$r" "kMDItemDisplayName == \'*' + c + '*\'cd"' + SKIP + ' | head -300; ' +
+    'for d in "$HOME"/Library/CloudStorage/OneDrive*; do [ -d "$d" ] && find "$d" -maxdepth 9 -iname ' + q('*' + term + '*') + ' 2>/dev/null | head -200; done; echo @@C@@; ' +
+    ROOTS + 'mdfind -onlyin "$r" ' + q(term) + SKIP + ' | head -300; true';
   runAsync('fold', cmd, function (out) {
     var parts = out.split('@@C@@'), seen = {}, hits = [];
     (parts[0] + '\n' + (parts[1] || '')).split('\n').forEach(function (l) { l = l.trim(); if (l.charAt(0) === '/' && !seen[l] && hits.length < 300) { seen[l] = 1; hits.push(l); } });
@@ -544,7 +547,7 @@ function tryLocal(question, finish) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '6.0';
+var VERSION = '6.1';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
