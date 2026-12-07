@@ -420,7 +420,7 @@ function tryLocal(question, finish) {
 }
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
-var VERSION = '4.2';
+var VERSION = '4.3';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
