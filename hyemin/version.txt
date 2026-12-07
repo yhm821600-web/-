@@ -1,4 +1,4 @@
-5.0
-win 93e127053e08ea4ed48e5f474d6f8cff28c4067d4d28cb1abeac0602c364410c
-mac e7992dcf042e24a646b2a1b4fd497dba1acea25389414446a88e2fff3e35de40
-note 혜민이 표정이 생겼어! 네이버 메일 연결도 쉬워짐
+5.1
+win 728e0d2e9251926700044c062933cdcfe41d21085e3bd5ad04f6dd79231fed23
+mac 9437a282846ee3b1659cc5b17eac30a65fb74aad577b95bb4b50adbe81a5d015
+note 네이버 메일: 앱 비밀번호로 연결하도록 바뀜

@@ -451,7 +451,7 @@ function tryLocal(question, finish) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '5.0';
+var VERSION = '5.1';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -792,7 +792,7 @@ function accountDialog() {
   var T = '혜민 · 네이버 메일 알림';
   try {
     var btns = cfg.id ? ['계정 지우기', '닫기', '아이디로 연결'] : ['닫기', '아이디로 연결'];
-    var r0 = SA.displayDialog('네이버 메일 알림 받는 법\n\n방법 1 · 로그인 없이 (지금 켜져 있어요)\n아이폰 \'네이버 메일\' 앱 알림이 맥(아이폰 미러링)에 뜨거나, 크롬·사파리에서 네이버 메일 알림을 허용해 두면 혜민이가 바로 알려 줘요.\n\n방법 2 · 아이디로 바로 연결 (캘린더 알림도)\n네이버 메일에서 \'IMAP 사용함\' 한 번만 켜면 돼요.' + (cfg.id ? '\n\n지금 연결된 아이디: ' + cfg.id : ''),
+    var r0 = SA.displayDialog('네이버 메일 알림 받는 법\n\n방법 1 · 로그인 없이 (지금 켜져 있어요)\n아이폰 \'네이버 메일\' 앱 알림이 맥(아이폰 미러링)에 뜨거나, 크롬·사파리에서 네이버 메일 알림을 허용해 두면 혜민이가 바로 알려 줘요.\n\n방법 2 · 아이디로 바로 연결 (캘린더 알림도)\n① 네이버 메일에서 IMAP 사용함 켜기\n② 애플리케이션 비밀번호 만들기 (네이버 정책상 필수)' + (cfg.id ? '\n\n지금 연결된 아이디: ' + cfg.id : ''),
       { buttons: btns, defaultButton: '아이디로 연결', cancelButton: '닫기', withTitle: T });
     if (r0.buttonReturned === '계정 지우기') {
       sh('security delete-generic-password -s hyemin.naver -a ' + q(cfg.id) + ' >/dev/null 2>&1');
@@ -800,20 +800,26 @@ function accountDialog() {
     }
     sh('open https://mail.naver.com/');
     SA.displayDialog('방금 열린 네이버 메일에서\n\n⚙ 환경설정 → POP3/IMAP 설정 → IMAP/SMTP 설정 → \'사용함\' → 저장\n\n다 했으면 \'다음\'을 눌러 주세요.', { buttons: ['취소', '다음'], defaultButton: '다음', cancelButton: '취소', withTitle: T });
+    sh("open 'https://nid.naver.com/user2/help/myInfoV2?m=viewSecurity&lang=ko_KR'");
+    SA.displayDialog('네이버 정책상 로그인 비밀번호로는 연결이 안 돼요.\n\n방금 열린 네이버 보안설정에서\n2단계 인증 켜기 → 애플리케이션 비밀번호 관리 → 생성\n\n만들어진 비밀번호를 복사해 두고 \'다음\'을 눌러 주세요.', { buttons: ['취소', '다음'], defaultButton: '다음', cancelButton: '취소', withTitle: T });
     app.activateIgnoringOtherApps(true);
     var r = SA.displayDialog('네이버 아이디', { defaultAnswer: cfg.id || '', buttons: ['취소', '다음'], defaultButton: '다음', cancelButton: '취소', withTitle: T });
     var id = String(r.textReturned).trim().replace('@naver.com', '');
     if (!id) return;
     while (true) {
-      var p = SA.displayDialog('비밀번호\n\n2단계 인증을 쓰면 \'애플리케이션 비밀번호\'를 넣어 주세요. 맥 키체인에만 저장돼요.',
+      var p = SA.displayDialog('애플리케이션 비밀번호 (방금 만든 것)\n\n맥 키체인에만 저장돼요.',
         { defaultAnswer: '', hiddenAnswer: true, buttons: ['취소', '연결하기'], defaultButton: '연결하기', cancelButton: '취소', withTitle: T });
-      sh('security add-generic-password -U -s hyemin.naver -a ' + q(id) + ' -w ' + q(p.textReturned));
-      var old = cfg.id; cfg.id = id;
-      var code = sh(curl() + "--max-time 20 --url 'imaps://imap.naver.com:993/INBOX' -X 'EXAMINE INBOX' >/dev/null 2>&1; echo $?");
-      code = parseInt(String(code).trim(), 10);
+      var pw = String(p.textReturned).replace(/[\s-]/g, '');
+      var old = cfg.id, code = -1;
+      [id, id + '@naver.com'].some(function (tryId) {
+        sh('security add-generic-password -U -s hyemin.naver -a ' + q(tryId) + ' -w ' + q(pw));
+        cfg.id = tryId;
+        code = parseInt(String(sh(curl() + "--max-time 20 --url 'imaps://imap.naver.com:993/INBOX' -X 'EXAMINE INBOX' >/dev/null 2>&1; echo $?")).trim(), 10);
+        return code !== 67;
+      });
       if (code === 0) { cfg.mail = true; changed(); sayText('네이버 연결 성공! 새 메일·일정 오면 바로 알려 줄게.'); return; }
       cfg.id = old;
-      var again = SA.displayDialog(code === 67 ? '로그인이 안 됐어요.\n\'IMAP 사용함\'을 켜고 저장했는지, 비밀번호가 맞는지 확인해 주세요.' : '네이버에 연결이 안 돼요. 인터넷을 확인해 주세요.',
+      var again = SA.displayDialog(code === 67 ? '로그인이 안 됐어요.\n① IMAP 사용함을 켜고 저장했는지\n② 로그인 비밀번호가 아니라 애플리케이션 비밀번호를 넣었는지 확인해 주세요.' : '네이버에 연결이 안 돼요. 인터넷을 확인해 주세요.',
         { buttons: ['그만하기', '다시 입력'], defaultButton: '다시 입력', cancelButton: '그만하기', withTitle: T, withIcon: 'caution' });
     }
   } catch (e) { }
