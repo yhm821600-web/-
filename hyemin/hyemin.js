@@ -195,6 +195,7 @@ function errorText(type, message) {
   if (type === 'overloaded_error' || type === 'api_error') return 'Claude가 지금 바빠. 잠깐 뒤에 다시 물어봐 줘.';
   return type ? 'Claude가 대답을 못 했어. 이유: ' + (message || type) : 'Claude에 연결하지 못했어. 인터넷 연결을 확인해 줘.';
 }
+
 // ---------- 혜민에게 묻기 (Claude API + 컴퓨터 안 찾기) ----------
 var asking = false;
 var KNOWN = { '바탕화면': '~/Desktop', 'desktop': '~/Desktop', '다운로드': '~/Downloads', 'downloads': '~/Downloads', '문서': '~/Documents', 'documents': '~/Documents',
@@ -446,10 +447,11 @@ function tryLocal(question, finish) {
   }
   return false;
 }
+
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '4.8';
+var VERSION = '4.9';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -640,6 +642,8 @@ ObjC.registerSubclass({
     'hk1:': { types: ['void', ['id']], implementation: function () { setHotkey('ctrl2'); } },
     'hk2:': { types: ['void', ['id']], implementation: function () { setHotkey('opt2'); } },
     'hk3:': { types: ['void', ['id']], implementation: function () { setHotkey('combo'); } },
+    'charDog:': { types: ['void', ['id']], implementation: function () { setChar('dog'); } },
+    'charGecko:': { types: ['void', ['id']], implementation: function () { setChar('gecko'); } },
     'fixOn:': { types: ['void', ['id']], implementation: function () { setFixed(true); } },
     'fixOff:': { types: ['void', ['id']], implementation: function () { setFixed(false); } },
     'sleep:': { types: ['void', ['id']], implementation: function () { setSleep(!cfg.sleep); } },
@@ -669,6 +673,9 @@ var miProjects = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('프로젝�
 var projMenu = $.NSMenu.alloc.initWithTitle('프로젝트'); projMenu.setAutoenablesItems(false);
 miProjects.setSubmenu(projMenu); petMenu.addItem(miProjects);
 var miSleep = item('잠자기', 'sleep:'); petMenu.addItem(miSleep);
+var charMenu = $.NSMenu.alloc.initWithTitle('캐릭터'), miCharItem = item('캐릭터', null);
+var miDog = item('강아지', 'charDog:'), miGecko = item('도마뱀', 'charGecko:');
+charMenu.addItem(miDog); charMenu.addItem(miGecko); miCharItem.setSubmenu(charMenu); petMenu.addItem(miCharItem);
 var miFixed = item('위치 고정 (끌어서 옮기기만)', 'fixOn:'), miRoam = item('돌아다니기', 'fixOff:'); petMenu.addItem(miFixed); petMenu.addItem(miRoam);
 petMenu.addItem($.NSMenuItem.separatorItem);
 petMenu.addItem(item('응원해 줘', 'cheer:'));
@@ -702,11 +709,17 @@ trayMenu.addItem($.NSMenuItem.separatorItem);
 trayMenu.addItem(item('종료', 'quit:'));
 
 // 메뉴 막대 아이콘
-var icon = $.NSImage.alloc.initWithSize($.NSMakeSize(18, 18));
-icon.lockFocusFlipped(true);
-drawGecko(0.5, 0, 0.175, { walking: false, walkT: 0, swayT: 0, px: 0, py: 1 });
-icon.unlockFocus;
-icon.setTemplate(false);
+var icon;
+function drawMenuIcon() {
+  icon = $.NSImage.alloc.initWithSize($.NSMakeSize(18, 18));
+  icon.lockFocusFlipped(true);
+  if (cfg.character === 'gecko') drawGecko(0.5, 0, 0.175, { walking: false, walkT: 0, swayT: 0, px: 0, py: 1 });
+  else drawDog(-0.6, -0.4, 0.27, { walking: false, walkT: 0, swayT: 0, px: 0, py: 1 });
+  icon.unlockFocus;
+  icon.setTemplate(false);
+  if (typeof status !== 'undefined' && status) status.button.setImage(icon);
+}
+drawMenuIcon();
 var bigIcon = $.NSImage.alloc.initWithContentsOfFile($.NSFileManager.defaultManager.currentDirectoryPath.js + '/hyemin.icns');
 app.setApplicationIconImage(bigIcon.isNil() ? icon : bigIcon);
 var mainMenu = $.NSMenu.alloc.initWithTitle('');
@@ -758,6 +771,7 @@ function buildProjectMenu() {
 }
 function syncMenu() {
   if (typeof miHk1 !== 'undefined' && miHk1) { var hk = cfg.hotkey || 'ctrl2'; miHk1.setState(hk === 'ctrl2' ? 1 : 0); miHk2.setState(hk === 'opt2' ? 1 : 0); miHk3.setState(hk === 'combo' ? 1 : 0); miHotkey.setTitle('검색창 단축키 · ' + hotkeyName()); miAskItem.setTitle('혜민에게 물어보기…  (' + hotkeyName() + ')'); }
+  if (typeof miDog !== 'undefined' && miDog) { miDog.setState(cfg.character !== 'gecko' ? 1 : 0); miGecko.setState(cfg.character === 'gecko' ? 1 : 0); }
   if (typeof miFixed !== 'undefined' && miFixed) { miFixed.setState(cfg.fixed ? 1 : 0); miRoam.setState(cfg.fixed ? 0 : 1); }
   buildProjectMenu();
   miSleep.setTitle(cfg.sleep ? '깨우기' : '잠자기'); traySleep.setTitle(cfg.sleep ? '깨우기' : '잠자기');
@@ -865,11 +879,89 @@ function drawGecko(ox, oy, k, o) {
   restore();
 }
 
+
+// ---------- 혜민: 하얀 복슬강아지 (분홍 털옷) ----------
+function puff(c, cx, cy, r, n, jag, rot) {
+  var p = $.NSBezierPath.bezierPath;
+  for (var i = 0; i < n; i++) {
+    var a0 = rot + i * Math.PI * 2 / n, a1 = rot + (i + 1) * Math.PI * 2 / n, am = (a0 + a1) / 2;
+    if (i === 0) p.moveToPoint(pt(cx + Math.cos(a0) * r, cy + Math.sin(a0) * r));
+    p.curveToPointControlPoint1ControlPoint2(pt(cx + Math.cos(a1) * r, cy + Math.sin(a1) * r),
+      pt(cx + Math.cos(am - 0.15) * (r + jag), cy + Math.sin(am - 0.15) * (r + jag)),
+      pt(cx + Math.cos(am + 0.15) * (r + jag), cy + Math.sin(am + 0.15) * (r + jag)));
+  }
+  p.closePath; c.setFill; p.fill;
+}
+function drawDog(ox, oy, k, o) {
+  var FUR = col(252, 250, 246), FUR_S = col(214, 208, 200), CREAM = col(240, 230, 214), PINK = col(246, 190, 204), PINK_D = col(226, 160, 178), BACK = col(236, 228, 220), DINK = col(30, 24, 26);
+  var px = o.px || 0, py = o.py || 0;
+  save();
+  xf(ox, oy, k, k, 0);
+  if (o.facingRight) { xf(100, 0, -1, 1, 0); px = -px; }
+  if (o.spin) { xf(52, 60, 1, 1, o.spin); xf(-52, -60, 1, 1, 0); }
+  var bob = o.walking ? -Math.abs(Math.sin(o.walkT * 10)) * 2 : 0;
+  oval(14, 90, 80, 8, col(0, 0, 0, 0.2));
+  var wag = Math.sin(o.swayT * (o.walking ? 9 : 4)) * (o.walking ? 14 : 8);
+  save(); xf(84, 62 + bob, 1, 1, -35 + wag);
+  puff(FUR_S, 0, -12, 11, 9, 3.5, 0.3); puff(FUR, -0.5, -12.5, 10, 9, 3, 0.6);
+  restore();
+  var step = o.walking ? Math.sin(o.walkT * 10) * 4 : 0;
+  oval(70 + step, 78 + bob, 15, 15, FUR_S); oval(70.5 + step, 78 + bob, 14, 13.5, FUR);
+  var sq = o.stretch ? 1.05 : 1;
+  oval(56, 52 + bob, 34, 34, BACK);
+  puff(PINK_D, 52, 66 + bob, 25 * sq, 14, 2.6, 0.1);
+  puff(PINK, 51, 65 + bob, 23.5 * sq, 14, 2.4, 0.35);
+  var dot = col(255, 255, 255, 0.35);
+  for (var i = 0; i < 7; i++) oval(34 + (i * 37) % 32, 52 + bob + (i * 23) % 24, 4, 3, dot);
+  [[26, -step], [44, step]].forEach(function (L) {
+    var lx = L[0], ly = 76 + bob + L[1] * 0.6;
+    oval(lx - 0.5, ly - 0.5, 15, 21, FUR_S); oval(lx, ly, 14, 20, FUR); oval(lx - 1, ly - 4, 16, 8, PINK_D);
+    oval(lx + 3, ly + 17.5, 2, 2, DINK); oval(lx + 6.5, ly + 18.2, 2, 2, DINK); oval(lx + 10, ly + 17.5, 2, 2, DINK);
+  });
+  var hy = bob + (o.sleeping ? 4 : 0);
+  puff(FUR_S, 36, 36 + hy, 25, 16, 3.2, 0.2); puff(FUR, 35.5, 35.5 + hy, 24, 16, 3, 0.45);
+  var es = Math.sin(o.swayT * 3) * 4;
+  save(); xf(14, 34 + hy, 1, 1, 18 + es); oval(-8, -6, 15, 30, CREAM); restore();
+  save(); xf(58, 32 + hy, 1, 1, -14 - es); oval(-7, -6, 15, 30, CREAM); restore();
+  oval(26, 14 + hy, 16, 8, col(255, 255, 255, 0.47));
+  [26, 46].forEach(function (ex) {
+    var left = ex < 36, closed = o.sleeping || o.blink || (o.wink && left);
+    oval(ex - 3, 40 + hy, 6, 5, col(200, 150, 110, 0.27));
+    if (closed) {
+      if (o.wink && left && !o.sleeping) strokeCurve([ex - 4.5, 37 + hy], [ex - 2, 33 + hy], [ex + 2, 33 + hy], [ex + 4.5, 37 + hy], 2.4, DINK);
+      else strokeCurve([ex - 4.5, 35 + hy], [ex - 2, 38.5 + hy], [ex + 2, 38.5 + hy], [ex + 4.5, 35 + hy], 2.4, DINK);
+      return;
+    }
+    oval(ex - 5.5 + px * 0.4, 31 + hy + py * 0.4, 11, 11.5, DINK);
+    oval(ex - 3.2 + px * 0.4, 32.5 + hy + py * 0.4, 3.6, 3.6, WHITE);
+  });
+  var n = $.NSBezierPath.bezierPath;
+  n.moveToPoint(pt(31, 45 + hy));
+  n.curveToPointControlPoint1ControlPoint2(pt(41, 45 + hy), pt(31, 41 + hy), pt(41, 41 + hy));
+  n.curveToPointControlPoint1ControlPoint2(pt(31, 45 + hy), pt(41, 49 + hy), pt(31, 49 + hy));
+  n.closePath; DINK.setFill; n.fill;
+  oval(33, 42.5 + hy, 3, 1.8, WHITE);
+  var bl = col(255, 120, 140, 0.35); oval(15, 44 + hy, 8, 4.5, bl); oval(50, 44 + hy, 8, 4.5, bl);
+  if (o.tongue) { oval(32.5, 51 + hy, 7, 9, col(255, 110, 130)); strokeCurve([30, 50 + hy], [33, 53 + hy], [39, 53 + hy], [42, 50 + hy], 2.4, DINK); }
+  else if (o.talking) oval(33, 50 + hy, 6, 5, DINK);
+  else {
+    strokeCurve([30.5, 50.5 + hy], [32.5, 53 + hy], [35, 53 + hy], [36, 50.5 + hy], 2.4, DINK);
+    strokeCurve([36, 50.5 + hy], [37, 53 + hy], [39.5, 53 + hy], [41.5, 50.5 + hy], 2.4, DINK);
+  }
+  restore();
+}
+
 function drawPet(px, py, blink, talking, sleeping) {
   var k = PW / 100;
   var hop = notice > 0 ? Math.sin((0.3 - notice) / 0.3 * Math.PI) * 10 : 0;
   var ox = petLocalX + lean + offX + shake, oy = petLocalY - jumpY - hop;
   if (walking) oy += Math.sin(walkT * 18) * 0.8 * k;
+  if (cfg.character !== 'gecko') {
+    var fr = px > 1.2;
+    bodyC = { x: ox + (fr ? 52 : 48) * k, y: oy + 58 * k, rx: 40 * k, ry: 38 * k };
+    drawDog(ox, oy, k, { walking: walking, walkT: walkT, swayT: swayT, stretch: jumpV > 0, blink: blink, px: px, py: py, talking: talking, sleeping: sleeping, tongue: tongue, wink: wink, spin: spin, facingRight: fr });
+    return { ox: ox, oy: oy, k: k };
+  }
   bodyC = { x: ox + 50 * k, y: oy + 46 * k, rx: 23 * k, ry: 37 * k };
   drawGecko(ox, oy, k, { walking: walking, walkT: walkT, swayT: swayT, stretch: jumpV > 0, blink: blink, px: px, py: py, talking: talking, sleeping: sleeping, tongue: tongue, wink: wink, spin: spin });
   return { ox: ox, oy: oy, k: k };
@@ -1006,6 +1098,11 @@ function mouseUpAt(e) {
     targetY = yd; pause = 2.5; cfg.posx = x; cfg.posy = yd; saveCfg();
     sayText(pick(['여기 좋다!', '새 자리 마음에 들어~', cfg.fixed ? '여기 딱 붙어 있을게!' : '여기서부터 다시 돌아다닐게!']));
   } else showInput();
+}
+function setChar(c) {
+  cfg.character = c; saveCfg(); syncMenu();
+  try { drawMenuIcon(); } catch (e) { }
+  sayText(c === 'gecko' ? '도마뱀 혜민 등장!' : '멍! 강아지 혜민이야~');
 }
 function setFixed(v) {
   cfg.fixed = v; cfg.posx = x; cfg.posy = yd; saveCfg(); syncMenu();
