@@ -1,4 +1,4 @@
-5.7
-win cbcdb385f4b2f092b790b9b37cec00fd44fdae2044c54a3fdfacc6a1f61c4cd5
-mac c9d5001ba0e193e5a067d1cb4f6b2ca23a8f758bac20a9eb1563510d1d6e3588
-note 알림 미리보기, 정각 알림, 11:30 점심 알림!
+5.8
+win 233e6450bafbbb547ca3a56b9d43a14d4903c70cafe614234e03eb411aa1eaa0
+mac 5977978184bc47b8fc73690f49df16d47e886092911f65749c66b9aa1382b09c
+note 날씨 따라 대박이 옷이 바뀌어! 카톡 미리보기 개선

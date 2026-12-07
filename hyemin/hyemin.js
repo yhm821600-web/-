@@ -540,7 +540,7 @@ function tryLocal(question, finish) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '5.7';
+var VERSION = '5.8';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -1010,6 +1010,7 @@ function drawDog(ox, oy, k, o) {
   if (o.facingRight) { xf(100, 0, -1, 1, 0); px = -px; }
   if (o.spin) { xf(52, 60, 1, 1, o.spin); xf(-52, -60, 1, 1, 0); }
   var bob = o.walking ? -Math.abs(Math.sin(o.walkT * 10)) * 2 : 0;
+  if (o.wx === 'rain' || o.wx === 'storm') wxUmbrella(o.swayT, o.wx === 'storm');
   var cl = 0;
   if (o.climb) {
     xf(50, 60, 1, 1, o.wallRight ? 7 : -7); xf(-50, -60, 1, 1, 0);
@@ -1104,9 +1105,80 @@ function drawDog(ox, oy, k, o) {
     strokeCurve([30.5, 50.5 + hy], [32.5, 53 + hy], [35, 53 + hy], [36, 50.5 + hy], 2.4, DINK);
     strokeCurve([36, 50.5 + hy], [37, 53 + hy], [39.5, 53 + hy], [41.5, 50.5 + hy], 2.4, DINK);
   }
+  if (o.wx === 'snow' || o.wx === 'cold') wxBeanie(35.5, 13 + hy);
+  if (o.wx === 'hot') wxSunglasses(36, 36.5 + hy);
   restore();
+  if (o.wx === 'snow' || o.wx === 'cold') wxScarf(o.swayT);
+  wxFx(o.wx || '', o.swayT);
   if (o.climb) climbPaws(cl, o.walking, o.swayT, o.wallRight, FUR, FUR_S, PINK_D, DINK);
   restore();
+}
+// ---------- 날씨 꾸미기 ----------
+function epie(cx, cy, rx, ry, a0, sweep, c) {
+  var p = $.NSBezierPath.bezierPath; p.moveToPoint(pt(cx, cy));
+  for (var i = 0; i <= 12; i++) { var a = (a0 + sweep * i / 12) * Math.PI / 180; p.lineToPoint(pt(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry)); }
+  p.closePath; c.setFill; p.fill;
+}
+function poly(pts, c) { var p = $.NSBezierPath.bezierPath; p.moveToPoint(pt(pts[0][0], pts[0][1])); for (var i = 1; i < pts.length; i++) p.lineToPoint(pt(pts[i][0], pts[i][1])); p.closePath; c.setFill; p.fill; }
+function wxBeanie(cx, top) {
+  epie(cx, top + 11, 21, 15, 180, 180, col(220, 60, 70));
+  col(245, 240, 235).setFill; $.NSBezierPath.fillRect(rc(cx - 22, top + 9, 44, 6));
+  oval(cx - 5, top - 9, 10, 10, WHITE);
+  for (var i = -2; i <= 2; i++) strokeLine([[cx + i * 7, top + 1], [cx + i * 7, top + 8]], 1.2, col(190, 45, 55));
+}
+function wxSunglasses(cx, ey) {
+  var k = col(25, 25, 35, 0.92);
+  oval(cx - 18, ey - 6, 15, 12, k); oval(cx + 3, ey - 6, 15, 12, k);
+  strokeLine([[cx - 3, ey - 2], [cx + 3, ey - 2]], 2, col(25, 25, 35)); strokeLine([[cx - 18, ey - 2], [cx - 24, ey - 4]], 2, col(25, 25, 35)); strokeLine([[cx + 18, ey - 2], [cx + 24, ey - 4]], 2, col(25, 25, 35));
+  var w = col(255, 255, 255, 0.6); oval(cx - 15, ey - 4, 4, 3, w); oval(cx + 6, ey - 4, 4, 3, w);
+}
+function wxScarf(swayT) {
+  var r = col(220, 60, 70);
+  oval(33, 74, 34, 9, r);
+  save(); xf(60, 79, 1, 1, 10 + Math.sin(swayT * 4) * 8); r.setFill; $.NSBezierPath.fillRect(rc(-3, 0, 7, 15)); restore();
+  strokeLine([[38, 78], [62, 78]], 1.5, col(245, 245, 245));
+}
+function wxUmbrella(swayT, storm) {
+  var tilt = Math.sin(swayT * 1.6) * 4 + (storm ? Math.sin(swayT * 7) * 5 : 0);
+  save(); xf(50, 70, 1, 1, tilt); xf(-50, -70, 1, 1, 0);
+  strokeLine([[50, -10], [50, 70]], 2.2, col(90, 70, 60));
+  var cs = [col(255, 120, 150), col(255, 210, 90), col(120, 190, 255)];
+  for (var i = 0; i < 6; i++) epie(50, -8, 54, 26, 180 + i * 30, 30, cs[i % 3]);
+  epie(36, -18, 30, 10, 200, 60, col(255, 255, 255, 0.27));
+  oval(48, -16, 4, 5, col(90, 70, 60));
+  restore();
+}
+function wxFx(wx, swayT) {
+  var i, x0, y0;
+  if (wx === 'rain' || wx === 'storm') {
+    for (i = 0; i < 14; i++) {
+      x0 = (i * 37 % 130) - 15; y0 = ((swayT * 90 + i * 53) % 130) - 30;
+      if (x0 > -4 && x0 < 104 && y0 < 10) continue;
+      strokeLine([[x0, y0], [x0 - 2, y0 + 7]], 1.6, col(120, 170, 240, 0.67));
+    }
+  }
+  if (wx === 'storm' && Math.sin(swayT * 2.3) > 0.93) poly([[4, -30], [14, -30], [8, -16], [16, -16], [0, 6], [5, -10], [-2, -10]], col(255, 230, 60));
+  if (wx === 'snow') {
+    for (i = 0; i < 16; i++) {
+      x0 = (i * 29 % 130) - 15 + Math.sin(swayT * 1.5 + i) * 5; y0 = ((swayT * 22 + i * 41) % 130) - 30; var r = 2 + i % 3;
+      oval(x0 - r / 2 - 0.5, y0 - r / 2 - 0.5, r + 1, r + 1, col(150, 170, 200, 0.35)); oval(x0 - r / 2, y0 - r / 2, r, r, col(255, 255, 255, 0.92));
+    }
+  }
+  if (wx === 'hot' || wx === 'clear') {
+    var cx = 100, cy = -6, rr = wx === 'hot' ? 9 : 7;
+    for (i = 0; i < 8; i++) { var a = swayT * 0.8 + i * Math.PI / 4; strokeLine([[cx + Math.cos(a) * (rr + 3), cy + Math.sin(a) * (rr + 3)], [cx + Math.cos(a) * (rr + 7), cy + Math.sin(a) * (rr + 7)]], 2, col(255, 200, 60)); }
+    oval(cx - rr, cy - rr, rr * 2, rr * 2, col(255, 210, 70));
+    if (wx === 'hot') oval(80, 30 + (swayT * 20 % 20), 4, 6, col(120, 190, 255, 0.78));
+  }
+  if (wx === 'night') {
+    oval(92, -14, 16, 16, col(255, 230, 140)); oval(97, -16, 14, 14, col(60, 90, 120));
+    var sa = (150 + 100 * Math.abs(Math.sin(swayT))) / 255; oval(80, -18, 3, 3, col(255, 250, 200, sa)); oval(108, 0, 2.5, 2.5, col(255, 250, 200, sa));
+  }
+  if (wx === 'cloud' || wx === 'fog') {
+    var dx = Math.sin(swayT * 0.5) * 6, cc = col(225, 230, 238, wx === 'fog' ? 0.67 : 0.9);
+    oval(82 + dx, -10, 18, 13, cc); oval(92 + dx, -16, 18, 18, cc); oval(102 + dx, -10, 16, 13, cc); cc.setFill; $.NSBezierPath.fillRect(rc(88 + dx, -6, 24, 9));
+    if (wx === 'fog') { strokeLine([[0, 60 + dx], [30, 60 + dx]], 3, col(230, 235, 240, 0.47)); strokeLine([[70, 70 - dx], [104, 70 - dx]], 3, col(230, 235, 240, 0.47)); }
+  }
 }
 function dogPaw(cx, cy, rot, up, FUR, FUR_S, PINK_D, DINK, sc) {
   save(); xf(cx, cy, 1, 1, rot); if (sc) xf(0, 0, sc, sc, 0);
@@ -1161,7 +1233,7 @@ function drawPet(px, py, blink, talking, sleeping) {
   if (cfg.character !== 'gecko') {
     var fr = px > 1.2, climb = !cfg.fixed && !dragging, wallRight = x + PW / 2 > vf.origin.x + vf.size.width / 2;
     bodyC = climb ? { x: ox + 50 * k, y: oy + 48 * k, rx: 46 * k, ry: 52 * k } : { x: ox + 50 * k, y: oy + 50 * k, rx: 42 * k, ry: 50 * k };
-    drawDog(ox, oy, k, { walking: walking, walkT: walkT, swayT: swayT, stretch: jumpV > 0, blink: blink, px: px, py: py, talking: talking, sleeping: sleeping, tongue: tongue, wink: wink, spin: spin, facingRight: climb ? false : fr, mood: dogMood(), climb: climb, wallRight: wallRight });
+    drawDog(ox, oy, k, { walking: walking, walkT: walkT, swayT: swayT, stretch: jumpV > 0, blink: blink, px: px, py: py, talking: talking, sleeping: sleeping, tongue: tongue, wink: wink, spin: spin, facingRight: climb ? false : fr, mood: dogMood(), climb: climb, wallRight: wallRight, wx: wxNow });
     return { ox: ox, oy: oy, k: k };
   }
   bodyC = { x: ox + 50 * k, y: oy + 46 * k, rx: 23 * k, ry: 37 * k };
@@ -1385,7 +1457,29 @@ var notices = [], cur = null, btnRects = [];
 // ---------- 정각 알림 · 점심 알림 ----------
 var lastChime = -1, lastLunch = '', DOW = ['일', '월', '화', '수', '목', '금', '토'];
 function pickOne(a) { return a[Math.floor(Math.random() * a.length)]; }
+// 날씨 (20분마다) → 대박이 꾸미기
+var wxNow = '', nextWx = 0;
+function wxTick() {
+  var now = Date.now();
+  if (now < nextWx) return;
+  nextWx = now + 20 * 60000;
+  var lat = cfg.lat || 34.7604, lon = cfg.lon || 127.6622;
+  runAsync('wxnow', "/usr/bin/curl -s -L --fail --max-time 15 " + q('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&current=temperature_2m,weather_code,is_day&timezone=Asia%2FSeoul'), function (out, code) {
+    try {
+      if (code !== 0) throw 0;
+      var c = JSON.parse(out).current, wc = c.weather_code, t = c.temperature_2m, day = c.is_day === 1;
+      var w = wc >= 95 ? 'storm' : (wc >= 51 && wc <= 67) || (wc >= 80 && wc <= 82) ? 'rain' : (wc >= 71 && wc <= 77) || wc === 85 || wc === 86 ? 'snow'
+        : wc === 45 || wc === 48 ? 'fog' : t <= 3 ? 'cold' : wc === 3 ? 'cloud' : !day ? 'night' : t >= 28 ? 'hot' : 'clear';
+      var old = wxNow; wxNow = w;
+      if (old && old !== w) {
+        var say = { rain: '비 온다! 우산 챙겼어~', storm: '천둥번개야! 우산 꽉 잡을게!', snow: '눈 온다! 털모자 쓰고 목도리 했어!', cold: '추워~ 털모자랑 목도리 챙겼어!', hot: '덥다! 선글라스 장착!' }[w];
+        if (say) sayText(say);
+      }
+    } catch (e) { nextWx = Date.now() + 3 * 60000; }
+  });
+}
 function clockTick(d) {
+  wxTick();
   if (cfg.clock === false || !cfg.on) return;
   var date = (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + DOW[d.getDay()] + ')';
   var key = d.getDate() * 100 + d.getHours();
