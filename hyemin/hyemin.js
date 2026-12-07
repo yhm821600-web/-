@@ -451,7 +451,7 @@ function tryLocal(question, finish) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '5.2';
+var VERSION = '5.3';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -919,24 +919,33 @@ function drawDog(ox, oy, k, o) {
   if (o.facingRight) { xf(100, 0, -1, 1, 0); px = -px; }
   if (o.spin) { xf(52, 60, 1, 1, o.spin); xf(-52, -60, 1, 1, 0); }
   var bob = o.walking ? -Math.abs(Math.sin(o.walkT * 10)) * 2 : 0;
-  oval(14, 90, 80, 8, col(0, 0, 0, 0.2));
-  var wag = Math.sin(o.swayT * (o.walking ? 9 : 4)) * (o.walking ? 14 : 8);
-  save(); xf(84, 62 + bob, 1, 1, -35 + wag);
-  puff(FUR_S, 0, -12, 11, 9, 3.5, 0.3); puff(FUR, -0.5, -12.5, 10, 9, 3, 0.6);
-  restore();
-  var step = o.walking ? Math.sin(o.walkT * 10) * 4 : 0;
-  oval(70 + step, 78 + bob, 15, 15, FUR_S); oval(70.5 + step, 78 + bob, 14, 13.5, FUR);
-  var sq = o.stretch ? 1.05 : 1;
-  oval(56, 52 + bob, 34, 34, BACK);
-  puff(PINK_D, 52, 66 + bob, 25 * sq, 14, 2.6, 0.1);
-  puff(PINK, 51, 65 + bob, 23.5 * sq, 14, 2.4, 0.35);
-  var dot = col(255, 255, 255, 0.35);
-  for (var i = 0; i < 7; i++) oval(34 + (i * 37) % 32, 52 + bob + (i * 23) % 24, 4, 3, dot);
-  [[26, -step], [44, step]].forEach(function (L) {
-    var lx = L[0], ly = 76 + bob + L[1] * 0.6;
-    oval(lx - 0.5, ly - 0.5, 15, 21, FUR_S); oval(lx, ly, 14, 20, FUR); oval(lx - 1, ly - 4, 16, 8, PINK_D);
-    oval(lx + 3, ly + 17.5, 2, 2, DINK); oval(lx + 6.5, ly + 18.2, 2, 2, DINK); oval(lx + 10, ly + 17.5, 2, 2, DINK);
-  });
+  var cl = 0;
+  if (o.climb) {
+    xf(50, 60, 1, 1, o.wallRight ? 7 : -7); xf(-50, -60, 1, 1, 0);
+    cl = o.walking ? Math.sin(o.walkT * 8) : 0;
+    climbBody(cl, o.walking, o.swayT, FUR, FUR_S, PINK, PINK_D, DINK);
+    xf(14, 6, 1, 1, 0);
+  } else {
+    oval(14, 90, 80, 8, col(0, 0, 0, 0.2));
+    var wag = Math.sin(o.swayT * (o.walking ? 9 : 4)) * (o.walking ? 14 : 8);
+    save(); xf(84, 62 + bob, 1, 1, -35 + wag);
+    puff(FUR_S, 0, -12, 11, 9, 3.5, 0.3); puff(FUR, -0.5, -12.5, 10, 9, 3, 0.6);
+    restore();
+    var step = o.walking ? Math.sin(o.walkT * 10) * 4 : 0;
+    oval(70 + step, 78 + bob, 15, 15, FUR_S); oval(70.5 + step, 78 + bob, 14, 13.5, FUR);
+    var sq = o.stretch ? 1.05 : 1;
+    oval(56, 52 + bob, 34, 34, BACK);
+    puff(PINK_D, 52, 66 + bob, 25 * sq, 14, 2.6, 0.1);
+    puff(PINK, 51, 65 + bob, 23.5 * sq, 14, 2.4, 0.35);
+    var dot = col(255, 255, 255, 0.35);
+    for (var i = 0; i < 7; i++) oval(34 + (i * 37) % 32, 52 + bob + (i * 23) % 24, 4, 3, dot);
+    [[26, -step], [44, step]].forEach(function (L) {
+      var lx = L[0], ly = 76 + bob + L[1] * 0.6;
+      oval(lx - 0.5, ly - 0.5, 15, 21, FUR_S); oval(lx, ly, 14, 20, FUR); oval(lx - 1, ly - 4, 16, 8, PINK_D);
+      oval(lx + 3, ly + 17.5, 2, 2, DINK); oval(lx + 6.5, ly + 18.2, 2, 2, DINK); oval(lx + 10, ly + 17.5, 2, 2, DINK);
+    });
+  }
+  save();
   xf(36, 58 + bob, 1.32, 1.32, 0); xf(-36, -58 - bob, 1, 1, 0);
   var hy = bob + (o.sleeping ? 4 : 0);
   puff(FUR_S, 36, 36 + hy, 25, 16, 3.2, 0.2); puff(FUR, 35.5, 35.5 + hy, 24, 16, 3, 0.45);
@@ -1002,6 +1011,36 @@ function drawDog(ox, oy, k, o) {
     strokeCurve([36, 50.5 + hy], [37, 53 + hy], [39.5, 53 + hy], [41.5, 50.5 + hy], 2.4, DINK);
   }
   restore();
+  if (o.climb) climbPaws(cl, o.walking, o.swayT, o.wallRight, FUR, FUR_S, PINK_D, DINK);
+  restore();
+}
+function dogPaw(cx, cy, rot, up, FUR, FUR_S, PINK_D, DINK) {
+  save(); xf(cx, cy, 1, 1, rot);
+  oval(-7.5, -10.5, 15, 21, FUR_S); oval(-7, -10, 14, 20, FUR); oval(-8, up ? 6 : -14, 16, 8, PINK_D);
+  var ny = up ? -8.5 : 7.5;
+  oval(-4.5, ny, 2, 2, DINK); oval(-1, ny + (up ? -0.7 : 0.7), 2, 2, DINK); oval(2.5, ny, 2, 2, DINK);
+  restore();
+}
+function climbBody(cl, walking, swayT, FUR, FUR_S, PINK, PINK_D, DINK) {
+  var wag = Math.sin(swayT * (walking ? 9 : 5)) * 18;
+  save(); xf(50, 92, 1, 1, 180 + wag);
+  puff(FUR_S, 0, -9, 9, 9, 3, 0.3); puff(FUR, -0.5, -9.5, 8, 9, 2.6, 0.6);
+  restore();
+  dogPaw(37, 90 + cl * 4, 8, false, FUR, FUR_S, PINK_D, DINK);
+  dogPaw(63, 90 - cl * 4, -8, false, FUR, FUR_S, PINK_D, DINK);
+  puff(PINK_D, 50, 74, 20, 13, 2.4, 0.1); puff(PINK, 50, 73, 18.5, 13, 2.2, 0.35);
+  var dot = col(255, 255, 255, 0.35);
+  for (var i = 0; i < 6; i++) oval(38 + (i * 37) % 22, 62 + (i * 23) % 20, 4, 3, dot);
+}
+function climbPaws(cl, walking, swayT, wallRight, FUR, FUR_S, PINK_D, DINK) {
+  var wave = walking ? 0 : Math.sin(swayT * 7);
+  var lx = 12, ly = 4 - cl * 7, rx = 88, ry = 4 + cl * 7, lr = -25, rr = 25;
+  if (!walking) {
+    if (wallRight) { lx = wave * 3; ly = 32; lr = -70 + wave * 25; }
+    else { rx = 100 - wave * 3; ry = 32; rr = 70 - wave * 25; }
+  }
+  dogPaw(lx, ly, lr, true, FUR, FUR_S, PINK_D, DINK);
+  dogPaw(rx, ry, rr, true, FUR, FUR_S, PINK_D, DINK);
 }
 
 var nearNow = false, moodTemp = null, moodUntil = 0;
@@ -1026,9 +1065,9 @@ function drawPet(px, py, blink, talking, sleeping) {
   var ox = petLocalX + lean + offX + shake, oy = petLocalY - jumpY - hop;
   if (walking) oy += Math.sin(walkT * 18) * 0.8 * k;
   if (cfg.character !== 'gecko') {
-    var fr = px > 1.2;
-    bodyC = { x: ox + (fr ? 52 : 48) * k, y: oy + 52 * k, rx: 44 * k, ry: 46 * k };
-    drawDog(ox, oy, k, { walking: walking, walkT: walkT, swayT: swayT, stretch: jumpV > 0, blink: blink, px: px, py: py, talking: talking, sleeping: sleeping, tongue: tongue, wink: wink, spin: spin, facingRight: fr, mood: dogMood() });
+    var fr = px > 1.2, climb = !cfg.fixed && !dragging, wallRight = x + PW / 2 > vf.origin.x + vf.size.width / 2;
+    bodyC = climb ? { x: ox + 50 * k, y: oy + 48 * k, rx: 46 * k, ry: 50 * k } : { x: ox + (fr ? 52 : 48) * k, y: oy + 52 * k, rx: 44 * k, ry: 46 * k };
+    drawDog(ox, oy, k, { walking: walking, walkT: walkT, swayT: swayT, stretch: jumpV > 0, blink: blink, px: px, py: py, talking: talking, sleeping: sleeping, tongue: tongue, wink: wink, spin: spin, facingRight: climb ? false : fr, mood: dogMood(), climb: climb, wallRight: wallRight });
     return { ox: ox, oy: oy, k: k };
   }
   bodyC = { x: ox + 50 * k, y: oy + 46 * k, rx: 23 * k, ry: 37 * k };
