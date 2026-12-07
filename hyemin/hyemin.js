@@ -448,7 +448,8 @@ function tryLocal(question, finish) {
 }
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
-var VERSION = '4.6';
+try { ObjC.import('CoreGraphics'); } catch (e) { }
+var VERSION = '4.7';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -654,7 +655,7 @@ var petMenu = $.NSMenu.alloc.initWithTitle('혜민');
 var head = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('혜민이에게…', null, '');
 head.setEnabled(false);
 petMenu.addItem(head);
-petMenu.addItem(item('혜민에게 물어보기…', 'ask:'));
+var miAskItem = item('혜민에게 물어보기…  ⌃⇧H', 'ask:'); petMenu.addItem(miAskItem);
 petMenu.addItem(item('새 대화 시작', 'newChat:'));
 var miProjects = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('프로젝트', null, '');
 var projMenu = $.NSMenu.alloc.initWithTitle('프로젝트'); projMenu.setAutoenablesItems(false);
@@ -1034,6 +1035,17 @@ function handleClick(lx, ly, right, e) {
   }
   if (onBody) showInput();
 }
+// 단축키 ⌃⇧H: 키보드 상태를 살펴서 질문 입력칸 열기
+var hkPrev = false, hkBroken = false;
+function hotkeyTick() {
+  if (hkBroken) return;
+  try {
+    var mods = $.NSEvent.modifierFlags;
+    var combo = (mods & (1 << 18)) && (mods & (1 << 17)) && !(mods & (1 << 20)) && $.CGEventSourceKeyState(0, 4);
+    if (combo && !hkPrev && !inputOpen) { if (hidden) toggleHide(); showInput(); }
+    hkPrev = !!combo;
+  } catch (e) { hkBroken = true; log('hotkey ' + e); }
+}
 function hitBody(lx, ly) { var dx = (lx - bodyC.x) / bodyC.rx, dy = (ly - bodyC.y) / bodyC.ry; return dx * dx + dy * dy <= 1; }
 
 function inRect(lx, ly, r, padd) { return r && lx >= r.x - padd && lx <= r.x + r.w + padd && ly >= r.y - padd && ly <= r.y + r.h + padd; }
@@ -1195,6 +1207,7 @@ function watchTick(now) {
 function tick() {
   var now = Date.now();
   var dt = Math.min(0.06, (now - last) / 1000); last = now;
+  hotkeyTick();
   if (hidden) { watchTick(now); return; }
   vf = $.NSScreen.mainScreen.visibleFrame;
   var right = vf.origin.x + vf.size.width, vfTop = vf.origin.y + vf.size.height;
@@ -1352,7 +1365,7 @@ function inputImage(tailLeft) {
   WHITE.setFill; p.fill; tail.fill;
   $.NSBezierPath.fillRect(tailLeft ? rc(l, ty - 8, 5, 16) : rc(w - 5, ty - 8, 5, 16));
   col(255, 210, 160).setFill; $.NSBezierPath.fillRect(rc(l + 16, 62, w - 32, 1.5));
-  $('엔터: 묻기 · Esc: 닫기 · 폴드 + 이름: 파일 찾기').drawAtPointWithAttributes(pt(l + 14, 70), attrs($.NSFont.systemFontOfSize(10.5), col(150, 140, 130)));
+  $('엔터: 묻기 · Esc: 닫기 · 폴드+이름: 파일 찾기 · ⌃⇧H').drawAtPointWithAttributes(pt(l + 14, 70), attrs($.NSFont.systemFontOfSize(10.5), col(150, 140, 130)));
   img.unlockFocus;
   return img;
 }
@@ -1601,7 +1614,7 @@ syncMenu();
 if (!cfg.top) setTop(false);
 var timer = $.NSTimer.timerWithTimeIntervalTargetSelectorUserInfoRepeats(0.033, handler, 'tick:', null, true);
 $.NSRunLoop.currentRunLoop.addTimerForMode(timer, $.NSRunLoopCommonModes);
-if (cfg.lastVersion !== VERSION) { cfg.lastVersion = VERSION; cfg.justInstalled = false; saveCfg(); sayText('혜민 ' + VERSION + ' 시작! 반가워~'); }
+if (cfg.lastVersion !== VERSION) { cfg.lastVersion = VERSION; cfg.justInstalled = false; saveCfg(); sayText('혜민 ' + VERSION + '! 새 기능: ⌃Control+⇧Shift+H 누르면 바로 질문할 수 있어.'); }
 else if (cfg.sleep) { }
 else if (cfg.on && !cfg.id && (cfg.mail || cfg.cal)) sayText("네이버 메일·캘린더 알림을 받으려면 나를 우클릭해서 '네이버 계정 설정'을 해 줘!");
 else say('hello');
