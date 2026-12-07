@@ -420,7 +420,7 @@ function tryLocal(question, finish) {
 }
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
-var VERSION = '4.4';
+var VERSION = '4.5';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -536,7 +536,8 @@ function pick(a) {
 
 // ---------- 상태 ----------
 var vf = $.NSScreen.mainScreen.visibleFrame;
-var x = 0, yd = 60, targetY = vf.size.height * 0.45, swayT = 0, petLocalY = 0;
+var x = 0, yd = 60, targetY = vf.size.height * 0.45, swayT = 0, petLocalY = 0, bubbleRight = false, dragArm = null, dragging = false;
+if (cfg.posy > 0) { yd = cfg.posy; if (cfg.fixed) targetY = yd; }
 var dir = Math.random() < 0.5 ? -1 : 1, pause = 1.2, jumpY = 0, jumpV = 0, notice = 0, walkT = 0, lean = 0;
 var sleepA = 0, menuOpen = false, bootAt = Date.now(), bubbleErr = 0, layerErr = 0;
 var ignoring = true, winTopD = 0, bodyC = { x: -999, y: -999, rx: 1, ry: 1 };
@@ -567,7 +568,9 @@ ObjC.registerSubclass({
   superclass: 'NSImageView',
   methods: {
     'acceptsFirstMouse:': { types: ['bool', ['id']], implementation: function () { return true; } },
-    'mouseDown:': { types: ['void', ['id']], implementation: function (e) { clickAt(e, false); } },
+    'mouseDown:': { types: ['void', ['id']], implementation: function (e) { mouseDownAt(e); } },
+    'mouseDragged:': { types: ['void', ['id']], implementation: function (e) { mouseDragAt(e); } },
+    'mouseUp:': { types: ['void', ['id']], implementation: function (e) { mouseUpAt(e); } },
     'rightMouseDown:': { types: ['void', ['id']], implementation: function (e) { clickAt(e, true); } }
   }
 });
@@ -587,7 +590,7 @@ ObjC.registerSubclass({
     'hello:': { types: ['void', ['id']], implementation: function () { say('hello'); } },
     'toggle:': { types: ['void', ['id']], implementation: function () { toggleHide(); } },
     'top:': { types: ['void', ['id']], implementation: function () { setTop(!onTop); } },
-    'quit:': { types: ['void', ['id']], implementation: function () { if (/hyemin/i.test(TMP) && TMP.length > 10) sh('rm -rf ' + q(TMP)); app.terminate($()); } },
+    'quit:': { types: ['void', ['id']], implementation: function () { cfg.posx = x; cfg.posy = yd; saveCfg(); if (/hyemin/i.test(TMP) && TMP.length > 10) sh('rm -rf ' + q(TMP)); app.terminate($()); } },
     'notiOn:': { types: ['void', ['id']], implementation: function () { setOn(!cfg.on); } },
     'kMail:': { types: ['void', ['id']], implementation: function () { cfg.mail = !cfg.mail; changed(); sayText('네이버 메일 알림 ' + (cfg.mail ? '켰어!' : '껐어.')); } },
     'kCal:': { types: ['void', ['id']], implementation: function () { cfg.cal = !cfg.cal; changed(); sayText('네이버 캘린더 알림 ' + (cfg.cal ? '켰어!' : '껐어.')); } },
@@ -605,6 +608,8 @@ ObjC.registerSubclass({
     'projDel:': { types: ['void', ['id']], implementation: function () { deleteProject(); } },
     'submitAsk:': { types: ['void', ['id']], implementation: function () { submitAsk(); } },
     'apikey:': { types: ['void', ['id']], implementation: function () { apiKeyDialog(); } },
+    'fixOn:': { types: ['void', ['id']], implementation: function () { setFixed(true); } },
+    'fixOff:': { types: ['void', ['id']], implementation: function () { setFixed(false); } },
     'sleep:': { types: ['void', ['id']], implementation: function () { setSleep(!cfg.sleep); } },
     'ask:': { types: ['void', ['id']], implementation: function () { if (hidden) toggleHide(); showInput(); } }
   }
@@ -627,6 +632,7 @@ var miProjects = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('프로젝�
 var projMenu = $.NSMenu.alloc.initWithTitle('프로젝트'); projMenu.setAutoenablesItems(false);
 miProjects.setSubmenu(projMenu); petMenu.addItem(miProjects);
 var miSleep = item('잠자기', 'sleep:'); petMenu.addItem(miSleep);
+var miFixed = item('위치 고정 (끌어서 옮기기만)', 'fixOn:'), miRoam = item('돌아다니기', 'fixOff:'); petMenu.addItem(miFixed); petMenu.addItem(miRoam);
 petMenu.addItem($.NSMenuItem.separatorItem);
 petMenu.addItem(item('응원해 줘', 'cheer:'));
 petMenu.addItem(item('웃긴 말 해 줘', 'joke:'));
@@ -714,6 +720,7 @@ function buildProjectMenu() {
   });
 }
 function syncMenu() {
+  if (typeof miFixed !== 'undefined' && miFixed) { miFixed.setState(cfg.fixed ? 1 : 0); miRoam.setState(cfg.fixed ? 0 : 1); }
   buildProjectMenu();
   miSleep.setTitle(cfg.sleep ? '깨우기' : '잠자기'); traySleep.setTitle(cfg.sleep ? '깨우기' : '잠자기');
   miOn.setState(cfg.on ? 1 : 0); trayOn.setState(cfg.on ? 1 : 0);
@@ -860,8 +867,9 @@ function render(px, py, blink, talking) {
 
   bubbleRect = null; btnRects = [];
   try {
-    if (bubble !== null) drawBubble(ox + 27 * k, oy + 31 * k);
-    else if (cur) drawNotice(cur, ox + 27 * k, oy + 31 * k);
+    var tipX = bubbleRight ? ox + 73 * k : ox + 27 * k;
+    if (bubble !== null) drawBubble(tipX, oy + 31 * k);
+    else if (cur) drawNotice(cur, tipX, oy + 31 * k);
   } catch (be) { if (!bubbleErr) { bubbleErr = 1; log('bubble ' + be); } }
 
   img.unlockFocus;
@@ -873,9 +881,9 @@ function drawBubble(tipX, tipY) {
   var s = $(bubble);
   var r = s.boundingRectWithSizeOptionsAttributes($.NSMakeSize(maxW - pad * 2, 1000), 1 | 2, textAttrs);
   var w = Math.min(maxW, Math.ceil(r.size.width) + pad * 2 + 2), h = Math.ceil(r.size.height) + pad * 1.4;
-  var bx = Math.max(4, tipX - 12 - w);
+  var bx = bubbleRight ? Math.min(W - w - 4, tipX + 12) : Math.max(4, tipX - 12 - w);
   var by = Math.max(4, Math.min(H - h - 4, tipY - h / 2));
-  bubbleRect = { x: bx, y: by, w: w + 12, h: h };
+  bubbleRect = bubbleRight ? { x: bx - 12, y: by, w: w + 12, h: h } : { x: bx, y: by, w: w + 12, h: h };
   bubbleShape(bx, by, w, h, tipY);
   s.drawWithRectOptionsAttributes(rc(bx + pad, by + pad * 0.7, w - pad * 2 + 2, h), 1 | 2, textAttrs);
 }
@@ -884,11 +892,13 @@ function bubbleShape(bx, by, w, h, tipY) {
   var ty = Math.max(by + 14, Math.min(by + h - 14, tipY));
   var p = $.NSBezierPath.bezierPathWithRoundedRectXRadiusYRadius(rc(bx, by, w, h), 12, 12);
   var tail = $.NSBezierPath.bezierPath;
-  tail.moveToPoint(pt(bx + w - 1, ty - 8)); tail.lineToPoint(pt(bx + w + 10, ty)); tail.lineToPoint(pt(bx + w - 1, ty + 8)); tail.closePath;
+  if (bubbleRight) { tail.moveToPoint(pt(bx + 1, ty - 8)); tail.lineToPoint(pt(bx - 10, ty)); tail.lineToPoint(pt(bx + 1, ty + 8)); }
+  else { tail.moveToPoint(pt(bx + w - 1, ty - 8)); tail.lineToPoint(pt(bx + w + 10, ty)); tail.lineToPoint(pt(bx + w - 1, ty + 8)); }
+  tail.closePath;
   save(); xf(0, 3, 1, 1, 0); col(0, 0, 0, 0.16).setFill; p.fill; tail.fill; restore();
   col(255, 177, 92).setStroke; p.setLineWidth(2); p.stroke; tail.setLineWidth(2); tail.stroke;
   WHITE.setFill; p.fill; tail.fill;
-  $.NSBezierPath.fillRect(rc(bx + w - 3, ty - 7, 3, 14));
+  $.NSBezierPath.fillRect(bubbleRight ? rc(bx, ty - 7, 3, 14) : rc(bx + w - 3, ty - 7, 3, 14));
 }
 var ACCENT = { brief: col(0, 120, 200), answer: col(176, 82, 12), mail: col(3, 160, 84), cal: col(0, 132, 255), kakao: col(120, 95, 0), sms: col(176, 82, 12) };
 var paraTrunc = $.NSMutableParagraphStyle.alloc.init; paraTrunc.setLineBreakMode(4);
@@ -902,8 +912,8 @@ function drawNotice(n, tipX, tipY) {
   var btnH = 26, btnW = 58;
   var btns = n.buttons || (n.open ? [['열기', n.open]] : []);
   var h = pad + lh + 2 + wh + (textH ? 2 + textH : 0) + 8 + btnH + pad * 0.8;
-  var bx = Math.max(4, tipX - 12 - w), by = Math.max(4, Math.min(H - h - 4, tipY - h / 2));
-  bubbleRect = { x: bx, y: by, w: w + 12, h: h };
+  var bx = bubbleRight ? Math.min(W - w - 4, tipX + 12) : Math.max(4, tipX - 12 - w), by = Math.max(4, Math.min(H - h - 4, tipY - h / 2));
+  bubbleRect = bubbleRight ? { x: bx - 12, y: by, w: w + 12, h: h } : { x: bx, y: by, w: w + 12, h: h };
   bubbleShape(bx, by, w, h, tipY);
   var y = by + pad;
   $(n.label + (notices.length ? '   +' + notices.length : '')).drawWithRectOptionsAttributes(rc(bx + pad, y, inner, lh), 1, aLabel);
@@ -932,6 +942,38 @@ function drawNotice(n, tipX, tipY) {
     $('누르면 닫혀요').drawWithRectOptionsAttributes(rc(bx + pad, y + 6, right - bx - pad, btnH), 1, attrs(fText, col(150, 140, 130)));
 }
 
+// 끌어서 옮기기: 누른 채 움직이면 이동, 그냥 떼면 클릭
+function mouseDownAt(e) {
+  try {
+    var p = e.locationInWindow;
+    if (e.modifierFlags & (1 << 18)) { clickAt(e, true); return; }
+    if (hitBody(p.x, H - p.y)) { var m = $.NSEvent.mouseLocation; dragArm = { mx: m.x, my: m.y, x0: x, y0: yd }; dragging = false; lastClick = Date.now(); }
+    else clickAt(e, false);
+  } catch (err) { log('down ' + err); }
+}
+function mouseDragAt(e) {
+  if (!dragArm) return;
+  var m = $.NSEvent.mouseLocation, dx = m.x - dragArm.mx, dy = dragArm.my - m.y;
+  if (!dragging && Math.abs(dx) + Math.abs(dy) > 6) { dragging = true; if (prank) endPrank(); bubble = null; }
+  if (dragging) {
+    x = Math.max(vf.origin.x + 2, Math.min(vf.origin.x + vf.size.width - PW - 2, dragArm.x0 + dx));
+    yd = Math.max(6, Math.min(vf.size.height - PH - 4, dragArm.y0 + dy));
+    targetY = yd;
+  }
+}
+function mouseUpAt(e) {
+  if (!dragArm) return;
+  var wasDrag = dragging; dragArm = null; dragging = false; lastClick = Date.now();
+  if (wasDrag) {
+    targetY = yd; pause = 2.5; cfg.posx = x; cfg.posy = yd; saveCfg();
+    sayText(pick(['여기 좋다!', '새 자리 마음에 들어~', cfg.fixed ? '여기 딱 붙어 있을게!' : '여기서부터 다시 돌아다닐게!']));
+  } else showInput();
+}
+function setFixed(v) {
+  cfg.fixed = v; cfg.posx = x; cfg.posy = yd; saveCfg(); syncMenu();
+  if (v) { targetY = yd; if (prank) endPrank(); sayText('여기 딱 붙어 있을게! 옮기고 싶으면 끌어서 놓아 줘.'); }
+  else sayText('자유다~ 다시 돌아다닐게!');
+}
 function clickAt(e, right) {
   try {
     var p = e.locationInWindow;
@@ -1130,7 +1172,7 @@ function tick() {
   var right = vf.origin.x + vf.size.width, vfTop = vf.origin.y + vf.size.height;
 
   var m = $.NSEvent.mouseLocation; // 화면 좌표 (아래가 0)
-  x = right - PW - 4;
+  if (!dragging) { if (x <= 0) x = (cfg.posx > 0 ? cfg.posx : right - PW - 4); x = Math.max(vf.origin.x + 2, Math.min(right - PW - 2, x)); }
   var cx = x + PW / 2, cyd = yd + PH * 0.6, md = vfTop - m.y; // 위에서부터 잰 거리
   var dist = Math.sqrt((m.x - cx) * (m.x - cx) + (md - cyd) * (md - cyd));
   var near = !cfg.sleep && dist < 190;
@@ -1148,10 +1190,10 @@ function tick() {
   var minY = 6, maxY = vf.size.height - PH - 4;
   if (inputOpen && !inputPanel.isVisible) inputOpen = false;
   if (inputOpen && now - inputAt > 500 && !inputPanel.isKeyWindow) { inputPanel.orderOut($()); inputOpen = false; }
-  var idle = !talking && !cfg.sleep && !inputOpen && !cur && !menuOpen;
+  var idle = !talking && !cfg.sleep && !inputOpen && !cur && !menuOpen && !dragging;
   if (!prank && idle && !near && now > nextPrank) startPrank(m, md, minY, maxY);
   if (prank && !menuOpen) prankStep(dt, m, md, minY, maxY);
-  if (!near && !talking && !cfg.sleep && !inputOpen && !prank && !menuOpen) {
+  if (!near && !talking && !cfg.sleep && !inputOpen && !prank && !menuOpen && !cfg.fixed && !dragging) {
     if (pause > 0) pause -= dt;
     else {
       walking = true;
@@ -1177,7 +1219,10 @@ function tick() {
   // 창: 화면 오른쪽, 혜민이 주변만
   winTopD = Math.max(0, Math.round(yd - 110));
   H = Math.round(Math.min(vf.size.height - winTopD, yd - winTopD + PH + 120));
-  winX = right - W; winY = vfTop - winTopD - H;
+  bubbleRight = x + PW / 2 < vf.origin.x + vf.size.width / 2;
+  winX = bubbleRight ? x - 20 : x + PW + 20 - W;
+  winX = Math.max(vf.origin.x, Math.min(right - W, winX));
+  winY = vfTop - winTopD - H;
   petLocalX = x - winX; petLocalY = yd - winTopD;
   win.setFrameDisplay(rc(winX, winY, W, H), false);
 
@@ -1201,9 +1246,10 @@ function tick() {
 var prank = null, prankT = 0, prankSaid = false, offX = 0, spin = 0, shake = 0, tongue = false, wink = false, nextPrank = Date.now() + 25000;
 var BORED = ['심심해~ 누가 나랑 놀아 줄 사람?', '아무도 안 보지? 장난쳐야지 히히', '꼬리 흔들기 백 번 하는 중~', '벽 타기 세계 챔피언 혜민 등장!', '쉿… 나 지금 몰래 돌아다니는 중이야.'];
 function startPrank(m, md, minY, maxY) {
-  var kinds = ['peek', 'peek', 'dash', 'tongue', 'wink', 'spin', 'slip', 'sneeze', 'bored'];
-  var right = vf.origin.x + vf.size.width;
-  if (m.x > right - 520) kinds.push('chase');
+  var right = vf.origin.x + vf.size.width, atEdge = x > right - PW - 30;
+  var kinds = cfg.fixed ? ['tongue', 'wink', 'spin', 'sneeze', 'bored'] : ['dash', 'tongue', 'wink', 'spin', 'slip', 'sneeze', 'bored'];
+  if (!cfg.fixed && atEdge) kinds.push('peek', 'peek');
+  if (!cfg.fixed && Math.abs(m.x - x) < 520) kinds.push('chase');
   prank = kinds[Math.floor(Math.random() * kinds.length)];
   prankT = 0; prankSaid = false;
   nextPrank = Date.now() + (40 + Math.random() * 60) * 1000;
@@ -1265,20 +1311,25 @@ var inputPanel = $.HyeminInputPanel.alloc.initWithContentRectStyleMaskBackingDef
 inputPanel.setOpaque(false); inputPanel.setBackgroundColor($.NSColor.clearColor); inputPanel.setHasShadow(true); inputPanel.setLevel(4);
 inputPanel.setHidesOnDeactivate(false);
 var inputBg = $.NSImageView.alloc.initWithFrame(rc(0, 0, IW, IH));
-(function () {
+function inputImage(tailLeft) {
   var img = $.NSImage.alloc.initWithSize($.NSMakeSize(IW, IH));
   img.lockFocusFlipped(true);
-  var w = IW - 12, ty = IH / 2;
-  var p = $.NSBezierPath.bezierPathWithRoundedRectXRadiusYRadius(rc(1.5, 1.5, w - 3, IH - 3), 12, 12);
-  var tail = $.NSBezierPath.bezierPath; tail.moveToPoint(pt(w - 2, ty - 9)); tail.lineToPoint(pt(IW - 1, ty)); tail.lineToPoint(pt(w - 2, ty + 9)); tail.closePath;
+  var l = tailLeft ? 12 : 0, w = IW - 12, ty = IH / 2;
+  var p = $.NSBezierPath.bezierPathWithRoundedRectXRadiusYRadius(rc(l + 1.5, 1.5, w - 3, IH - 3), 12, 12);
+  var tail = $.NSBezierPath.bezierPath;
+  if (tailLeft) { tail.moveToPoint(pt(l + 2, ty - 9)); tail.lineToPoint(pt(1, ty)); tail.lineToPoint(pt(l + 2, ty + 9)); }
+  else { tail.moveToPoint(pt(w - 2, ty - 9)); tail.lineToPoint(pt(IW - 1, ty)); tail.lineToPoint(pt(w - 2, ty + 9)); }
+  tail.closePath;
   col(255, 177, 92).setStroke; p.setLineWidth(3); p.stroke; tail.setLineWidth(3); tail.stroke;
   WHITE.setFill; p.fill; tail.fill;
-  $.NSBezierPath.fillRect(rc(w - 5, ty - 8, 5, 16));
-  col(255, 210, 160).setFill; $.NSBezierPath.fillRect(rc(16, 62, w - 32, 1.5));
-  $('엔터: 묻기 · Esc: 닫기 · 프로그램·폴더 이름도 OK').drawAtPointWithAttributes(pt(14, 70), attrs($.NSFont.systemFontOfSize(10.5), col(150, 140, 130)));
+  $.NSBezierPath.fillRect(tailLeft ? rc(l, ty - 8, 5, 16) : rc(w - 5, ty - 8, 5, 16));
+  col(255, 210, 160).setFill; $.NSBezierPath.fillRect(rc(l + 16, 62, w - 32, 1.5));
+  $('엔터: 묻기 · Esc: 닫기 · 프로그램·폴더 이름도 OK').drawAtPointWithAttributes(pt(l + 14, 70), attrs($.NSFont.systemFontOfSize(10.5), col(150, 140, 130)));
   img.unlockFocus;
-  inputBg.setImage(img);
-})();
+  return img;
+}
+var inputImgR = inputImage(false), inputImgL = inputImage(true);
+inputBg.setImage(inputImgR);
 var inputField = $.NSTextField.alloc.initWithFrame(rc(14, IH - 62, IW - 46, 26));
 inputField.setBezeled(false); inputField.setBordered(false); inputField.setDrawsBackground(false); inputField.setFocusRingType(1);
 inputField.setFont($.NSFont.systemFontOfSize(15)); inputField.setTextColor(INK);
@@ -1293,7 +1344,10 @@ inputPanel.setContentView(inputView);
 function showInput() {
   if (cfg.sleep) { }
   bubble = null;
-  var sx = winX + bodyC.x - bodyC.rx - 2 - IW, sy = winY + (H - bodyC.y) - IH / 2;
+  var sx = bubbleRight ? winX + bodyC.x + bodyC.rx + 2 : winX + bodyC.x - bodyC.rx - 2 - IW, sy = winY + (H - bodyC.y) - IH / 2;
+  inputBg.setImage(bubbleRight ? inputImgL : inputImgR);
+  var l = bubbleRight ? 12 : 0;
+  inputField.setFrame(rc(14 + l, IH - 62, IW - 46, 26)); inputTitle.setFrame(rc(14 + l, IH - 28, IW - 40, 18));
   inputPanel.setFrameOrigin(pt(Math.max(vf.origin.x, sx), Math.max(vf.origin.y, sy)));
   inputField.setStringValue('');
   var pj = curProject(), turns = (pj.history || []).length;
