@@ -256,8 +256,10 @@ function openClaude(question) {
 function buildAnswer(question, text, targets, url) {
   var pj = curProject();
   var n = { kind: 'answer', label: petName() + '의 대답' + (pj.id !== 'general' ? ' · ' + pj.name : ''), who: question, text: text, maxLines: 14, width: 340, buttons: [] };
-  targets.slice(0, 1).forEach(function (t) { n.buttons.push(['열기 · ' + short(t.label, 10), openTarget(t)]); });
-  if (url) n.buttons.push(['열기', function () { sh('open ' + q(url)); }]);
+  n.links = [];
+  targets.slice(0, 1).forEach(function (t) { n.buttons.push(['열기 · ' + short(t.label, 10), openTarget(t)]); try { n.links.push(['열기 · ' + short(t.label, 16), linkFor(t.path)]); } catch (e) { } });
+  if (url) { n.buttons.push(['열기', function () { sh('open ' + q(url)); }]); try { n.links.push(['열기', $.NSURL.URLWithString(url)]); } catch (e) { } }
+  try { n.links.push(['Claude로', $.NSURL.URLWithString('https://claude.ai/new?q=' + encodeURIComponent(question))]); } catch (e) { }
   n.buttons.push(['이어서 묻기', function () { showInput(); }]);
   n.buttons.push(['Claude로', function () { openClaude(question); }]);
   return n;
@@ -268,38 +270,39 @@ function showNow(n) {
   cur = n; bubble = null; if (jumpY === 0) jumpV = 520;
 }
 // "폴드" 명령: 내 맥에서 파일 찾기 (Spotlight)
+function folderTerm(qs) {
+  var m = qs.match(/^\s*\/?(?:폴더|폴드)\s*[:：]?\s*([\s\S]*)$/);
+  if (m) return m[1].trim();
+  if (!/폴더|폴드/.test(qs)) return null;
+  return qs.replace(/(폴더|폴드|에서|안에|있는|들어\s*있는|파일|좀|를|을|찾아\s*줘|찾아|보여\s*줘|열어\s*줘|어디\s*있어|해\s*줘|줘|\?|!|\.)/g, ' ').replace(/\s+/g, ' ').trim();
+}
+// "폴더" 명령: 내 맥에서 파일 찾기 (Spotlight) → 대화창에 전체 목록
 function findCommand(term) {
-  if (!term) { sayText("'폴드' 뒤에 찾을 파일 이름을 써 줘. 예: 폴드 위험성평가"); return; }
+  if (!term) { if (chatVisible()) chatAddPet({ kind: 'answer', text: "'폴더' 뒤에 찾을 이름을 써 줘. 예: 폴더 위험성평가" }); else sayText("'폴더' 뒤에 찾을 이름을 써 줘. 예: 폴더 위험성평가"); return; }
   asking = true;
   bubble = "'" + term + "' 찾는 중… 잠깐만!"; bubbleEnd = Date.now() + 60000; if (jumpY === 0) jumpV = 520;
+  if (chatVisible()) chatThink("'" + term + "' 내 컴퓨터에서 찾는 중…");
   var c = mdq(term);
-  var cmd = 'mdfind -onlyin "$HOME" "kMDItemDisplayName == \'*' + c + '*\'cd" 2>/dev/null | grep -v "/Library/" | head -8; echo @@C@@; ' +
-    'mdfind -onlyin "$HOME" ' + q(term) + ' 2>/dev/null | grep -v "/Library/" | head -8';
+  var cmd = 'mdfind -onlyin "$HOME" "kMDItemDisplayName == \'*' + c + '*\'cd" 2>/dev/null | grep -v "/Library/" | head -300; echo @@C@@; ' +
+    'mdfind -onlyin "$HOME" ' + q(term) + ' 2>/dev/null | grep -v "/Library/" | head -300';
   runAsync('fold', cmd, function (out) {
     var parts = out.split('@@C@@'), seen = {}, hits = [];
-    (parts[0] + '\n' + (parts[1] || '')).split('\n').forEach(function (l) { l = l.trim(); if (l.charAt(0) === '/' && !seen[l] && hits.length < 8) { seen[l] = 1; hits.push(l); } });
-    var home = $('~').stringByExpandingTildeInPath.js;
-    var n = { kind: 'find', label: '폴드 · 내 컴퓨터에서 찾기', who: hits.length ? "'" + term + "' " + hits.length + '개 찾았어' : "'" + term + "' 못 찾았어", maxLines: 9, width: 340, buttons: [] };
-    if (!hits.length) n.text = '이름을 조금 짧게 하거나 다른 단어로 다시 찾아볼래? 예: 폴드 위험성';
-    else {
-      n.text = hits.map(function (p, i) {
-        var name = p.split('/').pop(), dir = p.slice(0, p.length - name.length - 1).replace(home, '~');
-        return (i + 1) + '. ' + short(name, 30) + '  ·  ' + short(dir, 34);
-      }).join('\n');
-      hits.slice(0, 3).forEach(function (p, i) { n.buttons.push([(i + 1) + '번 열기', function () { sh('open ' + q(p)); }]); });
-      n.buttons.push(['1번 위치', function () { sh('open -R ' + q(hits[0])); }]);
-    }
-    asking = false; bubble = null; showNow(n);
+    (parts[0] + '\n' + (parts[1] || '')).split('\n').forEach(function (l) { l = l.trim(); if (l.charAt(0) === '/' && !seen[l] && hits.length < 300) { seen[l] = 1; hits.push(l); } });
+    asking = false; bubble = null; if (jumpY === 0) jumpV = 520;
+    if (!chatVisible()) showChat();
+    if (!hits.length) chatAddPet({ kind: 'answer', text: "'" + term + "' 못 찾았어. 이름을 조금 짧게 하거나 다른 단어로 다시 찾아볼래?" });
+    else chatAddFiles("'" + term + "' " + hits.length + '개 찾았어 · 이름을 누르면 바로 열려', hits);
   });
 }
 
 function ask(question) {
   if (asking) { sayText('앗, 아직 앞 질문 생각 중이야. 잠깐만!'); return; }
-  var fm = question.match(/^\s*\/?폴드\s*[:：]?\s*([\s\S]*)$/);
-  if (fm) { findCommand(fm[1].trim()); return; }
+  var ft = folderTerm(question);
+  if (ft !== null) { findCommand(ft); return; }
   asking = true;
   bubble = '음… 찾아보는 중이야'; bubbleEnd = Date.now() + 100000; if (jumpY === 0) jumpV = 520;
-  var finish = function (n) { asking = false; bubble = null; showNow(n); };
+  if (chatVisible()) chatThink('음… 생각하는 중이야');
+  var finish = function (n) { asking = false; bubble = null; if (chatVisible()) { chatAddPet(n); if (jumpY === 0) jumpV = 520; } else showNow(n); };
   var keyOk = hasKey();
   if (!keyOk && tryLocal(question, finish)) return;
   if (!keyOk) {
@@ -482,7 +485,7 @@ function tryLocal(question, finish) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '5.5';
+var VERSION = '5.6';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -669,6 +672,7 @@ ObjC.registerSubclass({
     'projClear:': { types: ['void', ['id']], implementation: function () { clearFiles(); } },
     'projDel:': { types: ['void', ['id']], implementation: function () { deleteProject(); } },
     'submitAsk:': { types: ['void', ['id']], implementation: function () { submitAsk(); } },
+    'chatSubmit:': { types: ['void', ['id']], implementation: function () { chatSubmit(); } },
     'apikey:': { types: ['void', ['id']], implementation: function () { apiKeyDialog(); } },
     'hk1:': { types: ['void', ['id']], implementation: function () { setHotkey('ctrl2'); } },
     'hk2:': { types: ['void', ['id']], implementation: function () { setHotkey('opt2'); } },
@@ -1288,7 +1292,7 @@ function handleClick(lx, ly, right, e) {
 // 검색창 단축키: Control(또는 Option) 두 번 빠르게, 또는 ⌃⇧H
 var hkPrev = false, hkBroken = false, tapDown = false, tapDirty = false, tapStart = 0, lastTap = 0;
 function hotkeyName() { return cfg.hotkey === 'opt2' ? 'Option 두 번' : cfg.hotkey === 'combo' ? '⌃⇧H' : 'Control 두 번'; }
-function openSearchFromKey() { if (!inputOpen) { if (hidden) toggleHide(); showInput(); } }
+function openSearchFromKey() { if (hidden) toggleHide(); showChat(); }
 function hotkeyTick() {
   try {
     var mods = $.NSEvent.modifierFlags, hk = cfg.hotkey || 'ctrl2';
@@ -1507,8 +1511,7 @@ function tick() {
 
   walking = false;
   var minY = 6, maxY = vf.size.height - PH - 4;
-  if (inputOpen && !inputPanel.isVisible) inputOpen = false;
-  if (inputOpen && now - inputAt > 500 && !inputPanel.isKeyWindow) { inputPanel.orderOut($()); inputOpen = false; }
+  inputOpen = chatVisible();
   var idle = !talking && !cfg.sleep && !inputOpen && !cur && !menuOpen && !dragging;
   if (!prank && idle && !near && now > nextPrank) startPrank(m, md, minY, maxY);
   if (prank && !menuOpen) prankStep(dt, m, md, minY, maxY);
@@ -1660,7 +1663,8 @@ var inputView = $.NSView.alloc.initWithFrame(rc(0, 0, IW, IH));
 inputView.addSubview(inputBg); inputView.addSubview(inputField); inputView.addSubview(inputTitle);
 inputPanel.setContentView(inputView);
 
-function showInput() {
+function showInput() { showChat(); }
+function showInputOld() {
   try { moodFor('happy', 1.5); } catch (e) { }
   if (cfg.sleep) { }
   bubble = null;
@@ -1770,6 +1774,115 @@ function cityDialog() {
     tryName(name, name.indexOf(' ') > 0 ? name.split(' ')[0] : null);
   } catch (e) { }
 }
+
+
+// ---------- 대화창: '종료'라고 쓰기 전까지 대화가 이어지고, 폴더 검색은 전체 목록 + 바로 열기 ----------
+var CW = 420, CH = 540;
+var chatPanel = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer(rc(0, 0, CW, CH), 1 | 2 | 8 | 16, 2, false);
+chatPanel.setFloatingPanel(true); chatPanel.setHidesOnDeactivate(false); chatPanel.setReleasedWhenClosed(false); chatPanel.setLevel(3);
+chatPanel.setMinSize($.NSMakeSize(320, 300));
+var chatView = $.NSView.alloc.initWithFrame(rc(0, 0, CW, CH));
+var chatScroll = $.NSScrollView.alloc.initWithFrame(rc(0, 52, CW, CH - 52));
+chatScroll.setHasVerticalScroller(true); chatScroll.setAutoresizingMask(2 | 16); chatScroll.setBorderType(0);
+var chatText = $.NSTextView.alloc.initWithFrame(rc(0, 0, CW, CH - 52));
+chatText.setEditable(false); chatText.setSelectable(true); chatText.setAutoresizingMask(2);
+chatText.setTextContainerInset($.NSMakeSize(10, 10)); chatText.setBackgroundColor(col(255, 248, 240));
+chatText.textContainer.setWidthTracksTextView(true);
+chatScroll.setDocumentView(chatText);
+var chatField = $.NSTextField.alloc.initWithFrame(rc(10, 12, CW - 92, 28));
+chatField.setFont($.NSFont.systemFontOfSize(14)); chatField.setAutoresizingMask(2);
+chatField.setPlaceholderString('엔터: 보내기 · 폴더 이름: 파일 찾기 · 종료: 대화 끝');
+chatField.setTarget(handler); chatField.setAction('chatSubmit:');
+var chatSend = $.NSButton.alloc.initWithFrame(rc(CW - 78, 9, 70, 34));
+chatSend.setTitle('보내기'); chatSend.setBezelStyle(1); chatSend.setAutoresizingMask(1);
+chatSend.setTarget(handler); chatSend.setAction('chatSubmit:');
+chatView.addSubview(chatScroll); chatView.addSubview(chatField); chatView.addSubview(chatSend);
+chatPanel.setContentView(chatView);
+
+var chatLog = [], chatThinking = null;
+var LINKC = col(30, 90, 200), ACC = col(176, 82, 12), GRAYC = col(140, 135, 130);
+function chatVisible() { return !!chatPanel.isVisible; }
+function linkFor(p) {
+  if (!p) return null;
+  if (p.indexOf('APP:') === 0) { var ap = $.NSWorkspace.sharedWorkspace.fullPathForApplication(p.slice(4)); p = ap && !ap.isNil() ? ap.js : null; if (!p) return null; }
+  else if (p.indexOf('$HOME') === 0) p = $('~').stringByExpandingTildeInPath.js + p.slice(5);
+  if (/^https?:/.test(p)) return $.NSURL.URLWithString(p);
+  return $.NSURL.fileURLWithPath(p);
+}
+function chatAppend(ms, text, font, color, url) {
+  var a = attrs(font, color);
+  if (url) a.setObjectForKey(url, $('NSLink'));
+  ms.appendAttributedString($.NSAttributedString.alloc.initWithStringAttributes($(text), a));
+}
+function renderChat() {
+  var ms = $.NSMutableAttributedString.alloc.init;
+  var fB = $.NSFont.boldSystemFontOfSize(12), fT = $.NSFont.systemFontOfSize(13.5), fS = $.NSFont.systemFontOfSize(11);
+  var home = $('~').stringByExpandingTildeInPath.js;
+  chatLog.forEach(function (e) {
+    if (e.me) { chatAppend(ms, '나 ▸ ', fB, ACC); chatAppend(ms, e.me + '\n\n', fT, INK); return; }
+    if (e.files) {
+      chatAppend(ms, e.head + '\n', fB, ACC);
+      e.files.forEach(function (p, i) {
+        var name = p.split('/').pop(), dir = p.slice(0, p.length - name.length - 1);
+        chatAppend(ms, (i + 1) + '. ', fT, INK); chatAppend(ms, name, fT, LINKC, linkFor(p));
+        chatAppend(ms, '   ', fS, GRAYC); chatAppend(ms, '위치', fS, GRAYC, linkFor(dir));
+        chatAppend(ms, '\n     ' + dir.replace(home, '~') + '\n', fS, GRAYC);
+      });
+      chatAppend(ms, '\n', fS, INK); return;
+    }
+    chatAppend(ms, e.who + '\n', fB, ACC);
+    chatAppend(ms, (e.text || '') + '\n', fT, INK);
+    (e.links || []).forEach(function (l) { if (l[1]) { chatAppend(ms, l[0], fS, LINKC, l[1]); chatAppend(ms, '    ', fS, INK); } });
+    chatAppend(ms, '\n\n', fS, INK);
+  });
+  if (chatThinking) chatAppend(ms, chatThinking + '\n', fS, GRAYC);
+  chatText.textStorage.setAttributedString(ms);
+  chatText.scrollRangeToVisible($.NSMakeRange(ms.length, 0));
+}
+function fillChat() {
+  chatLog = [];
+  (curProject().history || []).forEach(function (h) {
+    var t; try { t = parseAnswer(h[1]).text; } catch (e) { t = h[1]; }
+    chatLog.push({ me: h[0] }); chatLog.push({ who: petName(), text: t });
+  });
+}
+function showChat() {
+  try { moodFor('happy', 1.5); } catch (e) { }
+  bubble = null;
+  var pj = curProject();
+  chatPanel.setTitle(petCall() + '와 대화' + (pj.id !== 'general' ? ' · ' + pj.name : '') + "  ('종료'라고 쓰면 끝)");
+  if (!chatVisible()) {
+    if (!chatLog.length) fillChat();
+    renderChat();
+    var sx = bubbleRight ? winX + bodyC.x + bodyC.rx + 2 : winX + bodyC.x - bodyC.rx - 2 - CW, sy = winY + (H - bodyC.y) - CH / 2;
+    chatPanel.setFrameOrigin(pt(Math.max(vf.origin.x, Math.min(vf.origin.x + vf.size.width - CW, sx)), Math.max(vf.origin.y, Math.min(vf.origin.y + vf.size.height - CH, sy))));
+  }
+  app.activateIgnoringOtherApps(true);
+  chatPanel.makeKeyAndOrderFront($());
+  chatPanel.makeFirstResponder(chatField);
+  inputOpen = true; inputAt = Date.now();
+}
+function chatSubmit() {
+  var t = String(chatField.stringValue.js || '').trim();
+  chatField.setStringValue('');
+  if (!t) return;
+  if (/^\s*종료\s*[.!]?\s*$/.test(t)) {
+    var p = curProject(); p.history = []; saveProjects();
+    chatLog = []; chatThinking = null; renderChat();
+    chatPanel.orderOut($()); inputOpen = false;
+    sayText('대화 끝! 또 불러 줘~');
+    return;
+  }
+  chatLog.push({ me: t }); renderChat();
+  ask(t);
+}
+function chatThink(t) { chatThinking = t; renderChat(); }
+function chatAddPet(n) {
+  chatThinking = null;
+  chatLog.push({ who: n.kind === 'answer' ? petName() : (n.label || petName()), text: n.text, links: n.links || [] });
+  renderChat();
+}
+function chatAddFiles(head, files) { chatThinking = null; chatLog.push({ head: head, files: files }); renderChat(); }
 
 // ---------- 혜민 프로젝트: 이름·지침·자료 파일·대화 기록 ----------
 var PROJ_FILE = CFG_DIR + '/projects.json';
@@ -1887,7 +2000,7 @@ function deleteProject() {
   cfg.project = 'general'; saveCfg(); syncMenu();
   sayText("'" + p.name + "' 프로젝트 지웠어. 일반 대화로 돌아왔어.");
 }
-function newChat() { var p = curProject(); p.history = []; saveProjects(); sayText('새 대화 시작! 앞에 나눈 얘기는 잊었어.'); }
+function newChat() { var p = curProject(); p.history = []; saveProjects(); try { chatLog = []; chatThinking = null; renderChat(); } catch (e) { } sayText('새 대화 시작! 앞에 나눈 얘기는 잊었어.'); }
 
 syncMenu();
 if (!cfg.top) setTop(false);
