@@ -263,11 +263,39 @@ function buildAnswer(question, text, targets, url) {
 }
 function showNow(n) {
   if (cur && cur.kind !== 'answer') notices.unshift(cur);
-  n.until = Date.now() + (n.kind === 'answer' ? 75000 : n.kind === 'brief' ? 45000 : 25000);
+  n.until = Date.now() + (n.kind === 'answer' || n.kind === 'find' ? 75000 : n.kind === 'brief' ? 45000 : 25000);
   cur = n; bubble = null; if (jumpY === 0) jumpV = 520;
 }
+// "폴드" 명령: 내 맥에서 파일 찾기 (Spotlight)
+function findCommand(term) {
+  if (!term) { sayText("'폴드' 뒤에 찾을 파일 이름을 써 줘. 예: 폴드 위험성평가"); return; }
+  asking = true;
+  bubble = "'" + term + "' 찾는 중… 잠깐만!"; bubbleEnd = Date.now() + 60000; if (jumpY === 0) jumpV = 520;
+  var c = mdq(term);
+  var cmd = 'mdfind -onlyin "$HOME" "kMDItemDisplayName == \'*' + c + '*\'cd" 2>/dev/null | grep -v "/Library/" | head -8; echo @@C@@; ' +
+    'mdfind -onlyin "$HOME" ' + q(term) + ' 2>/dev/null | grep -v "/Library/" | head -8';
+  runAsync('fold', cmd, function (out) {
+    var parts = out.split('@@C@@'), seen = {}, hits = [];
+    (parts[0] + '\n' + (parts[1] || '')).split('\n').forEach(function (l) { l = l.trim(); if (l.charAt(0) === '/' && !seen[l] && hits.length < 8) { seen[l] = 1; hits.push(l); } });
+    var home = $('~').stringByExpandingTildeInPath.js;
+    var n = { kind: 'find', label: '폴드 · 내 컴퓨터에서 찾기', who: hits.length ? "'" + term + "' " + hits.length + '개 찾았어' : "'" + term + "' 못 찾았어", maxLines: 9, width: 340, buttons: [] };
+    if (!hits.length) n.text = '이름을 조금 짧게 하거나 다른 단어로 다시 찾아볼래? 예: 폴드 위험성';
+    else {
+      n.text = hits.map(function (p, i) {
+        var name = p.split('/').pop(), dir = p.slice(0, p.length - name.length - 1).replace(home, '~');
+        return (i + 1) + '. ' + short(name, 30) + '  ·  ' + short(dir, 34);
+      }).join('\n');
+      hits.slice(0, 3).forEach(function (p, i) { n.buttons.push([(i + 1) + '번 열기', function () { sh('open ' + q(p)); }]); });
+      n.buttons.push(['1번 위치', function () { sh('open -R ' + q(hits[0])); }]);
+    }
+    asking = false; bubble = null; showNow(n);
+  });
+}
+
 function ask(question) {
   if (asking) { sayText('앗, 아직 앞 질문 생각 중이야. 잠깐만!'); return; }
+  var fm = question.match(/^\s*\/?폴드\s*[:：]?\s*([\s\S]*)$/);
+  if (fm) { findCommand(fm[1].trim()); return; }
   asking = true;
   bubble = '음… 찾아보는 중이야'; bubbleEnd = Date.now() + 100000; if (jumpY === 0) jumpV = 520;
   var finish = function (n) { asking = false; bubble = null; showNow(n); };
@@ -420,7 +448,7 @@ function tryLocal(question, finish) {
 }
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
-var VERSION = '4.5';
+var VERSION = '4.6';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -900,7 +928,7 @@ function bubbleShape(bx, by, w, h, tipY) {
   WHITE.setFill; p.fill; tail.fill;
   $.NSBezierPath.fillRect(bubbleRight ? rc(bx, ty - 7, 3, 14) : rc(bx + w - 3, ty - 7, 3, 14));
 }
-var ACCENT = { brief: col(0, 120, 200), answer: col(176, 82, 12), mail: col(3, 160, 84), cal: col(0, 132, 255), kakao: col(120, 95, 0), sms: col(176, 82, 12) };
+var ACCENT = { find: col(90, 70, 160), brief: col(0, 120, 200), answer: col(176, 82, 12), mail: col(3, 160, 84), cal: col(0, 132, 255), kakao: col(120, 95, 0), sms: col(176, 82, 12) };
 var paraTrunc = $.NSMutableParagraphStyle.alloc.init; paraTrunc.setLineBreakMode(4);
 var paraWrap = $.NSMutableParagraphStyle.alloc.init; paraWrap.setLineBreakMode(0);
 function drawNotice(n, tipX, tipY) {
@@ -1324,7 +1352,7 @@ function inputImage(tailLeft) {
   WHITE.setFill; p.fill; tail.fill;
   $.NSBezierPath.fillRect(tailLeft ? rc(l, ty - 8, 5, 16) : rc(w - 5, ty - 8, 5, 16));
   col(255, 210, 160).setFill; $.NSBezierPath.fillRect(rc(l + 16, 62, w - 32, 1.5));
-  $('엔터: 묻기 · Esc: 닫기 · 프로그램·폴더 이름도 OK').drawAtPointWithAttributes(pt(l + 14, 70), attrs($.NSFont.systemFontOfSize(10.5), col(150, 140, 130)));
+  $('엔터: 묻기 · Esc: 닫기 · 폴드 + 이름: 파일 찾기').drawAtPointWithAttributes(pt(l + 14, 70), attrs($.NSFont.systemFontOfSize(10.5), col(150, 140, 130)));
   img.unlockFocus;
   return img;
 }
