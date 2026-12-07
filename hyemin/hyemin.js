@@ -544,7 +544,7 @@ function tryLocal(question, finish) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '5.9';
+var VERSION = '6.0';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -721,6 +721,7 @@ ObjC.registerSubclass({
     'kCal:': { types: ['void', ['id']], implementation: function () { cfg.cal = !cfg.cal; changed(); sayText('네이버 캘린더 알림 ' + (cfg.cal ? '켰어!' : '껐어.')); } },
     'kSms:': { types: ['void', ['id']], implementation: function () { cfg.sms = !cfg.sms; changed(); sayText('문자 알림 ' + (cfg.sms ? '켰어!' : '껐어.')); } },
     'kKakao:': { types: ['void', ['id']], implementation: function () { cfg.kakao = !cfg.kakao; changed(); sayText('카카오톡 알림 ' + (cfg.kakao ? '켰어!' : '껐어.')); } },
+    'updNow:': { types: ['void', ['id']], implementation: function () { checkUpdateNow(); } },
     'account:': { types: ['void', ['id']], implementation: function () { accountDialog(); } },
     'city:': { types: ['void', ['id']], implementation: function () { cityDialog(); } },
     'brief:': { types: ['void', ['id']], implementation: function () { wakeBrief(); } },
@@ -783,6 +784,7 @@ var miClock = item('정각·점심 알림', 'kClock:'), miOn = item('모든 알�
 [miOn, miKakao, miSms, miMail, miCal, miClock].forEach(function (m) { petMenu.addItem(m); });
 petMenu.addItem($.NSMenuItem.separatorItem);
 petMenu.addItem(item('네이버 메일 알림 연결…', 'account:'));
+petMenu.addItem(item('업데이트 확인 (지금 ' + VERSION + ')', 'updNow:'));
 petMenu.addItem(item('Claude API 키 설정…', 'apikey:'));
 petMenu.addItem(item('날씨 지역 설정…', 'city:'));
 petMenu.addItem(item('날씨·증시 브리핑', 'brief:'));
@@ -798,6 +800,7 @@ miTop.setState(1);
 trayMenu.addItem(miTop);
 var trayOn = item('알림 받기', 'notiOn:'); trayMenu.addItem(trayOn);
 trayMenu.addItem(item('네이버 메일 알림 연결…', 'account:'));
+trayMenu.addItem(item('업데이트 확인 (지금 ' + VERSION + ')', 'updNow:'));
 trayMenu.addItem(item('Claude API 키 설정…', 'apikey:'));
 trayMenu.addItem(item('날씨 지역 설정…', 'city:'));
 trayMenu.addItem($.NSMenuItem.separatorItem);
@@ -1895,23 +1898,33 @@ function newer(a, b) {
   for (var i = 0; i < Math.max(x.length, y.length); i++) { var p = x[i] || 0, q2 = y[i] || 0; if (isNaN(p)) return false; if (p !== q2) return p > q2; }
   return false;
 }
-function checkUpdate() {
+var updLast = '';
+function checkUpdate(manual) {
   runAsync('upd', "/usr/bin/curl -s -L --fail --max-time 60 " + q(UPD_BASE + 'version.txt?t=' + Date.now()), function (txt, code) {
-    if (code !== 0) return;
+    if (code !== 0) { updLast = '업데이트 서버 연결 실패'; nextUpdate = Date.now() + 120000; if (manual) sayText(updLast); return; }
     var lines = txt.replace(/\r/g, '').split('\n'), sha = null, note = '';
-    if (!newer(lines[0], VERSION)) return;
+    if (!newer(lines[0], VERSION)) { updLast = '최신 버전 ' + VERSION + ' 이야'; if (manual) sayText(updLast); return; }
     lines.forEach(function (l) { if (l.indexOf('mac ') === 0) sha = l.slice(4).trim().toLowerCase(); if (l.indexOf('note ') === 0) note = l.slice(5).trim(); });
     if (!sha) return;
-    var dst = TMP + '/new.js';
-    runAsync('upddl', '/usr/bin/curl -s -L --fail --max-time 120 -o ' + q(dst) + ' ' + q(UPD_BASE + 'hyemin.js?t=' + Date.now()) + ' && shasum -a 256 ' + q(dst), function (out, c2) {
+    var ver = lines[0].trim(), dst = TMP + '/new.js';
+    var dl = function (name) { return '/usr/bin/curl -s -L --fail --max-time 120 -o ' + q(dst) + ' ' + q(UPD_BASE + name + '?t=' + Date.now()) + ' && shasum -a 256 ' + q(dst); };
+    runAsync('upddl', '(' + dl('hyemin-' + ver + '.js') + ') || (' + dl('hyemin.js') + ')', function (out, c2) {
       var got = (out.match(/^([0-9a-f]{64})/m) || [])[1];
-      if (c2 !== 0 || got !== sha) return;
-      updPending = { v: lines[0].trim(), note: note, file: dst, at: 0 };
+      if (got !== sha) {
+        runAsync('upddl2', dl('hyemin.js'), function (o2) {
+          var g2 = (o2.match(/^([0-9a-f]{64})/m) || [])[1];
+          if (g2 === sha) { updPending = { v: ver, note: note, file: dst, at: 0 }; return; }
+          updLast = ver + ' 받는 중… 잠깐 뒤 다시 시도'; nextUpdate = Date.now() + 120000; if (manual) sayText(updLast);
+        });
+        return;
+      }
+      updPending = { v: ver, note: note, file: dst, at: 0 };
     });
   });
 }
+function checkUpdateNow() { sayText('업데이트 확인 중… (지금 ' + VERSION + ')'); checkUpdate(true); }
 function updateTick(now) {
-  if (now > nextUpdate) { nextUpdate = now + 3 * 36e5; checkUpdate(); }
+  if (now > nextUpdate) { nextUpdate = now + 36e5; checkUpdate(false); }
   if (!updPending) return;
   if (!updPending.at) {
     if (inputOpen || asking) return;
