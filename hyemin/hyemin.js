@@ -451,7 +451,7 @@ function tryLocal(question, finish) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '4.9';
+var VERSION = '5.0';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -687,7 +687,7 @@ petMenu.setAutoenablesItems(false);
 var miOn = item('모든 알림', 'notiOn:'), miKakao = item('카카오톡 알림', 'kKakao:'), miSms = item('문자 알림', 'kSms:'), miMail = item('네이버 메일 알림', 'kMail:'), miCal = item('네이버 캘린더 알림', 'kCal:');
 [miOn, miKakao, miSms, miMail, miCal].forEach(function (m) { petMenu.addItem(m); });
 petMenu.addItem($.NSMenuItem.separatorItem);
-petMenu.addItem(item('네이버 계정 설정…', 'account:'));
+petMenu.addItem(item('네이버 메일 알림 연결…', 'account:'));
 petMenu.addItem(item('Claude API 키 설정…', 'apikey:'));
 petMenu.addItem(item('날씨 지역 설정…', 'city:'));
 petMenu.addItem(item('날씨·증시 브리핑', 'brief:'));
@@ -702,7 +702,7 @@ var miTop = item('항상 다른 창 위에', 'top:');
 miTop.setState(1);
 trayMenu.addItem(miTop);
 var trayOn = item('알림 받기', 'notiOn:'); trayMenu.addItem(trayOn);
-trayMenu.addItem(item('네이버 계정 설정…', 'account:'));
+trayMenu.addItem(item('네이버 메일 알림 연결…', 'account:'));
 trayMenu.addItem(item('Claude API 키 설정…', 'apikey:'));
 trayMenu.addItem(item('날씨 지역 설정…', 'city:'));
 trayMenu.addItem($.NSMenuItem.separatorItem);
@@ -789,20 +789,33 @@ function setOn(v) {
 }
 function accountDialog() {
   app.activateIgnoringOtherApps(true);
+  var T = '혜민 · 네이버 메일 알림';
   try {
-    var r = SA.displayDialog('네이버 아이디를 입력해 주세요.\n\n메일·캘린더 알림에 쓰여요. 네이버 메일 → 환경설정 → POP3/IMAP 설정에서 \'IMAP/SMTP 사용\'을 켜 주세요.',
-      { defaultAnswer: cfg.id || '', buttons: ['계정 지우기', '취소', '다음'], defaultButton: '다음', cancelButton: '취소', withTitle: '혜민 · 네이버 계정' });
-    if (r.buttonReturned === '계정 지우기') {
-      if (cfg.id) sh('security delete-generic-password -s hyemin.naver -a ' + q(cfg.id) + ' >/dev/null 2>&1');
-      cfg.id = ''; changed(); sayText('네이버 계정 지웠어.'); return;
+    var btns = cfg.id ? ['계정 지우기', '닫기', '아이디로 연결'] : ['닫기', '아이디로 연결'];
+    var r0 = SA.displayDialog('네이버 메일 알림 받는 법\n\n방법 1 · 로그인 없이 (지금 켜져 있어요)\n아이폰 \'네이버 메일\' 앱 알림이 맥(아이폰 미러링)에 뜨거나, 크롬·사파리에서 네이버 메일 알림을 허용해 두면 혜민이가 바로 알려 줘요.\n\n방법 2 · 아이디로 바로 연결 (캘린더 알림도)\n네이버 메일에서 \'IMAP 사용함\' 한 번만 켜면 돼요.' + (cfg.id ? '\n\n지금 연결된 아이디: ' + cfg.id : ''),
+      { buttons: btns, defaultButton: '아이디로 연결', cancelButton: '닫기', withTitle: T });
+    if (r0.buttonReturned === '계정 지우기') {
+      sh('security delete-generic-password -s hyemin.naver -a ' + q(cfg.id) + ' >/dev/null 2>&1');
+      cfg.id = ''; changed(); sayText('네이버 계정 지웠어. 로그인 없이 받는 방법은 계속 켜져 있어!'); return;
     }
+    sh('open https://mail.naver.com/');
+    SA.displayDialog('방금 열린 네이버 메일에서\n\n⚙ 환경설정 → POP3/IMAP 설정 → IMAP/SMTP 설정 → \'사용함\' → 저장\n\n다 했으면 \'다음\'을 눌러 주세요.', { buttons: ['취소', '다음'], defaultButton: '다음', cancelButton: '취소', withTitle: T });
+    app.activateIgnoringOtherApps(true);
+    var r = SA.displayDialog('네이버 아이디', { defaultAnswer: cfg.id || '', buttons: ['취소', '다음'], defaultButton: '다음', cancelButton: '취소', withTitle: T });
     var id = String(r.textReturned).trim().replace('@naver.com', '');
     if (!id) return;
-    var p = SA.displayDialog('비밀번호를 입력해 주세요.\n\n2단계 인증을 쓰면 네이버 보안설정에서 만든 \'애플리케이션 비밀번호\'를 넣어 주세요. macOS 키체인에만 저장돼요.',
-      { defaultAnswer: '', hiddenAnswer: true, buttons: ['취소', '저장'], defaultButton: '저장', cancelButton: '취소', withTitle: '혜민 · 네이버 계정' });
-    sh('security add-generic-password -U -s hyemin.naver -a ' + q(id) + ' -w ' + q(p.textReturned));
-    cfg.id = id; changed();
-    sayText('고마워! 네이버 확인해 볼게. 문제 있으면 말해 줄게.');
+    while (true) {
+      var p = SA.displayDialog('비밀번호\n\n2단계 인증을 쓰면 \'애플리케이션 비밀번호\'를 넣어 주세요. 맥 키체인에만 저장돼요.',
+        { defaultAnswer: '', hiddenAnswer: true, buttons: ['취소', '연결하기'], defaultButton: '연결하기', cancelButton: '취소', withTitle: T });
+      sh('security add-generic-password -U -s hyemin.naver -a ' + q(id) + ' -w ' + q(p.textReturned));
+      var old = cfg.id; cfg.id = id;
+      var code = sh(curl() + "--max-time 20 --url 'imaps://imap.naver.com:993/INBOX' -X 'EXAMINE INBOX' >/dev/null 2>&1; echo $?");
+      code = parseInt(String(code).trim(), 10);
+      if (code === 0) { cfg.mail = true; changed(); sayText('네이버 연결 성공! 새 메일·일정 오면 바로 알려 줄게.'); return; }
+      cfg.id = old;
+      var again = SA.displayDialog(code === 67 ? '로그인이 안 됐어요.\n\'IMAP 사용함\'을 켜고 저장했는지, 비밀번호가 맞는지 확인해 주세요.' : '네이버에 연결이 안 돼요. 인터넷을 확인해 주세요.',
+        { buttons: ['그만하기', '다시 입력'], defaultButton: '다시 입력', cancelButton: '그만하기', withTitle: T, withIcon: 'caution' });
+    }
   } catch (e) { }
 }
 function setTop(v) {
@@ -924,16 +937,38 @@ function drawDog(ox, oy, k, o) {
   save(); xf(14, 34 + hy, 1, 1, 18 + es); oval(-8, -6, 15, 30, CREAM); restore();
   save(); xf(58, 32 + hy, 1, 1, -14 - es); oval(-7, -6, 15, 30, CREAM); restore();
   oval(26, 14 + hy, 16, 8, col(255, 255, 255, 0.47));
+  // ---- 얼굴 표정 ----
+  var mood = o.mood || 'smile';
+  if (o.sleeping) mood = 'sleep'; else if (o.tongue) mood = 'tongue';
+  else if (o.wink) mood = 'wink'; else if (o.blink && mood !== 'happy' && mood !== 'love' && mood !== 'squint') mood = mood === 'pant' ? 'pantblink' : 'blink';
+  var sw = Math.sin(o.swayT * 15), BROW = col(185, 150, 125), HEART = col(255, 80, 120), TB = col(255, 110, 130), MIN = col(120, 40, 50);
   [26, 46].forEach(function (ex) {
-    var left = ex < 36, closed = o.sleeping || o.blink || (o.wink && left);
+    var left = ex < 36, d = left ? -1 : 1, ey = 36.5 + hy;
+    if (mood === 'sad') strokeLine([[ex + 4 * d, ey - 8.5], [ex - 3 * d, ey - 11.5]], 2, BROW);
+    else if (mood === 'surprise') strokeCurve([ex - 4, ey - 12], [ex - 2, ey - 14.5], [ex + 2, ey - 14.5], [ex + 4, ey - 12], 2, BROW);
+    else if (mood === 'squint') strokeLine([[ex + 4 * d, ey - 11], [ex - 3 * d, ey - 8.5]], 2, BROW);
+    else strokeCurve([ex - 3.5, ey - 9.5], [ex - 1.5, ey - 11.5], [ex + 1.5, ey - 11.5], [ex + 3.5, ey - 9.5], 2, BROW);
     oval(ex - 3, 40 + hy, 6, 5, col(200, 150, 110, 0.27));
-    if (closed) {
-      if (o.wink && left && !o.sleeping) strokeCurve([ex - 4.5, 37 + hy], [ex - 2, 33 + hy], [ex + 2, 33 + hy], [ex + 4.5, 37 + hy], 2.4, DINK);
-      else strokeCurve([ex - 4.5, 35 + hy], [ex - 2, 38.5 + hy], [ex + 2, 38.5 + hy], [ex + 4.5, 35 + hy], 2.4, DINK);
-      return;
+    var m = mood;
+    if (m === 'wink' && !left) m = 'smile';
+    if (m === 'sleep' || m === 'blink' || m === 'pantblink') strokeCurve([ex - 4.5, ey - 1.5], [ex - 2, ey + 2], [ex + 2, ey + 2], [ex + 4.5, ey - 1.5], 2.4, DINK);
+    else if (m === 'happy' || m === 'wink') strokeCurve([ex - 4.5, ey + 1.5], [ex - 2.5, ey - 4], [ex + 2.5, ey - 4], [ex + 4.5, ey + 1.5], 2.4, DINK);
+    else if (m === 'squint') strokeLine([[ex - 4 * d, ey - 3.5], [ex + 3 * d, ey], [ex - 4 * d, ey + 3.5]], 2.4, DINK);
+    else if (m === 'love') {
+      var s = 1 + 0.08 * sw, hp = $.NSBezierPath.bezierPath;
+      hp.moveToPoint(pt(ex, ey + 5 * s));
+      hp.curveToPointControlPoint1ControlPoint2(pt(ex, ey - 2.5 * s), pt(ex - 7 * s, ey), pt(ex - 6 * s, ey - 6 * s));
+      hp.curveToPointControlPoint1ControlPoint2(pt(ex, ey + 5 * s), pt(ex + 6 * s, ey - 6 * s), pt(ex + 7 * s, ey));
+      hp.closePath; HEART.setFill; hp.fill;
+      oval(ex - 3.5, ey - 3.5, 2.4, 2.4, WHITE);
+    } else if (m === 'surprise') {
+      oval(ex - 6.5, ey - 7, 13, 13.5, DINK); oval(ex - 4, ey - 5.2, 4.4, 4.4, WHITE); oval(ex + 1.5, ey + 1.5, 2, 2, WHITE);
+    } else {
+      var sh = m === 'sad' ? 0.9 : 1;
+      oval(ex - 5.5 * sh + px * 0.4, ey - 5.5 + py * 0.4, 11 * sh, 11.5 * sh, DINK);
+      oval(ex - 3.2 + px * 0.4, ey - 4 + py * 0.4, 3.6, 3.6, WHITE);
+      if (m === 'sad') oval(ex + 2.5 * d - 1.3, ey + 5.5 + (o.swayT * 6 % 4), 2.6, 3.4, col(120, 190, 255, 0.75));
     }
-    oval(ex - 5.5 + px * 0.4, 31 + hy + py * 0.4, 11, 11.5, DINK);
-    oval(ex - 3.2 + px * 0.4, 32.5 + hy + py * 0.4, 3.6, 3.6, WHITE);
   });
   var n = $.NSBezierPath.bezierPath;
   n.moveToPoint(pt(31, 45 + hy));
@@ -941,16 +976,43 @@ function drawDog(ox, oy, k, o) {
   n.curveToPointControlPoint1ControlPoint2(pt(31, 45 + hy), pt(41, 49 + hy), pt(31, 49 + hy));
   n.closePath; DINK.setFill; n.fill;
   oval(33, 42.5 + hy, 3, 1.8, WHITE);
-  var bl = col(255, 120, 140, 0.35); oval(15, 44 + hy, 8, 4.5, bl); oval(50, 44 + hy, 8, 4.5, bl);
-  if (o.tongue) { oval(32.5, 51 + hy, 7, 9, col(255, 110, 130)); strokeCurve([30, 50 + hy], [33, 53 + hy], [39, 53 + hy], [42, 50 + hy], 2.4, DINK); }
-  else if (o.talking) oval(33, 50 + hy, 6, 5, DINK);
-  else {
+  var ba = mood === 'love' || mood === 'happy' ? 0.59 : mood === 'sad' ? 0.16 : 0.35;
+  var bl = col(255, 120, 140, ba); oval(15, 44 + hy, 8, 4.5, bl); oval(50, 44 + hy, 8, 4.5, bl);
+  if (mood === 'tongue') { oval(32.5, 51 + hy, 7, 9, TB); strokeCurve([30, 50 + hy], [33, 53 + hy], [39, 53 + hy], [42, 50 + hy], 2.4, DINK); }
+  else if (o.talking) { var oh = 2.5 + Math.abs(sw) * 4; oval(33, 50 + hy, 6.5, oh, MIN); oval(34, 50 + hy + oh * 0.55, 4.5, oh * 0.4, TB); }
+  else if (mood === 'surprise') oval(33.5, 50 + hy, 5.5, 6.5, MIN);
+  else if (mood === 'sad') strokeCurve([31.5, 54 + hy], [33.5, 50.5 + hy], [38.5, 50.5 + hy], [40.5, 54 + hy], 2.4, DINK);
+  else if (mood === 'happy' || mood === 'love' || mood === 'pant' || mood === 'pantblink') {
+    var mp = $.NSBezierPath.bezierPath;
+    mp.moveToPoint(pt(30, 50 + hy)); mp.lineToPoint(pt(42, 50 + hy));
+    mp.curveToPointControlPoint1ControlPoint2(pt(30, 50 + hy), pt(41, 58 + hy), pt(31, 58 + hy));
+    mp.closePath; MIN.setFill; mp.fill;
+    var tl = mood.indexOf('pant') === 0 ? 5 + Math.abs(sw) * 2 : 0;
+    oval(32.5, 52.5 + hy, 7, 5 + tl, TB);
+    strokeLine([[30, 50 + hy], [42, 50 + hy]], 2.4, DINK);
+  } else {
     strokeCurve([30.5, 50.5 + hy], [32.5, 53 + hy], [35, 53 + hy], [36, 50.5 + hy], 2.4, DINK);
     strokeCurve([36, 50.5 + hy], [37, 53 + hy], [39.5, 53 + hy], [41.5, 50.5 + hy], 2.4, DINK);
   }
   restore();
 }
 
+var nearNow = false, moodTemp = null, moodUntil = 0;
+function moodFor(m, sec) { moodTemp = m; moodUntil = Date.now() + sec * 1000; }
+function dogMood() {
+  if (moodTemp && Date.now() < moodUntil) return moodTemp;
+  if (notice > 0 || dragging) return 'surprise';
+  if (typeof prank !== 'undefined' && prank) {
+    if (prank === 'bored') return 'sad';
+    if (prank === 'sneeze') return 'squint';
+    if (prank === 'chase' || prank === 'dash' || prank === 'peek') return 'pant';
+    if (prank === 'spin' || prank === 'slip') return 'surprise';
+  }
+  if (jumpV > 0) return 'happy';
+  if (nearNow) return 'smile';
+  if (walking) return 'pant';
+  return 'smile';
+}
 function drawPet(px, py, blink, talking, sleeping) {
   var k = PW / 100;
   var hop = notice > 0 ? Math.sin((0.3 - notice) / 0.3 * Math.PI) * 10 : 0;
@@ -959,7 +1021,7 @@ function drawPet(px, py, blink, talking, sleeping) {
   if (cfg.character !== 'gecko') {
     var fr = px > 1.2;
     bodyC = { x: ox + (fr ? 52 : 48) * k, y: oy + 58 * k, rx: 40 * k, ry: 38 * k };
-    drawDog(ox, oy, k, { walking: walking, walkT: walkT, swayT: swayT, stretch: jumpV > 0, blink: blink, px: px, py: py, talking: talking, sleeping: sleeping, tongue: tongue, wink: wink, spin: spin, facingRight: fr });
+    drawDog(ox, oy, k, { walking: walking, walkT: walkT, swayT: swayT, stretch: jumpV > 0, blink: blink, px: px, py: py, talking: talking, sleeping: sleeping, tongue: tongue, wink: wink, spin: spin, facingRight: fr, mood: dogMood() });
     return { ox: ox, oy: oy, k: k };
   }
   bodyC = { x: ox + 50 * k, y: oy + 46 * k, rx: 23 * k, ry: 37 * k };
@@ -1185,7 +1247,7 @@ function openApp(a) { return function () { sh('open -a ' + q(a) + ' >/dev/null 2
 
 var lastError = '';
 function fail(what, code) {
-  var m = code === 67 ? '네이버 로그인이 안 돼. 우클릭 → 네이버 계정 설정을 확인해 줘.' : what + ' 연결이 잠깐 안 돼. 조금 있다 다시 볼게.';
+  var m = code === 67 ? '네이버 로그인이 안 돼. 우클릭 → 네이버 메일 알림 연결을 확인해 줘.' : what + ' 연결이 잠깐 안 돼. 조금 있다 다시 볼게.';
   if (m === lastError) return; lastError = m; sayText(m);
 }
 function curl() {
@@ -1283,7 +1345,7 @@ function remind() {
 var NDB = 'DB="$HOME/Library/Group Containers/group.com.apple.usernoted/db2/db"; [ -r "$DB" ] || DB="$(getconf DARWIN_USER_DIR)com.apple.notificationcenter/db2/db"; ';
 var notifLast = -1, notifMode = null, badges = {}, fdaTold = false;
 function checkNotifs() {
-  var want = cfg.on && (cfg.sms || cfg.kakao);
+  var want = cfg.on && (cfg.sms || cfg.kakao || (cfg.mail && !cfg.id));
   if (notifMode === null || notifLast < 0 || !want) {
     var r = sh(NDB + 'sqlite3 -readonly "$DB" "select ifnull(max(rec_id),0) from record" 2>&1');
     if (r !== null && /^\s*\d+\s*$/.test(r)) { notifMode = 'db'; notifLast = +r; }
@@ -1292,10 +1354,16 @@ function checkNotifs() {
   }
   if (notifMode === 'db') {
     var out = sh(NDB + 'sqlite3 -readonly -separator " " "$DB" "select r.rec_id, lower(a.identifier), hex(r.data) from record r join app a on a.app_id = r.app_id where r.rec_id > ' + notifLast + ' order by r.rec_id limit 20" | ' +
-      'while read id app hx; do echo "@@REC $id $app"; case "$app" in *kakao*|*mobilesms*) printf %s "$hx" | xxd -r -p > ' + q(TMP + '/r.plist') + '; plutil -p ' + q(TMP + '/r.plist') + ' 2>/dev/null | grep -E \'"(titl|subt|body)" =>\';; esac; done');
+      'while read id app hx; do echo "@@REC $id $app"; case "$app" in *kakao*|*mobilesms*|*naver*|*chrome*|*safari*|*whale*|*edge*|*firefox*) printf %s "$hx" | xxd -r -p > ' + q(TMP + '/r.plist') + '; plutil -p ' + q(TMP + '/r.plist') + ' 2>/dev/null | grep -E \'"(titl|subt|body)" =>\';; esac; done');
     if (out === null) { notifMode = null; return; }
     notifRecords(out).forEach(function (r) {
       notifLast = Math.max(notifLast, r.id);
+      var all = r.app + ' ' + (r.titl || '') + ' ' + (r.subt || '') + ' ' + (r.body || '');
+      if (cfg.mail && !cfg.id && (/navermail|naver.*mail/i.test(r.app) || /mail\.naver\.com|네이버\s?메일|naver\s?mail/i.test(all))) {
+        var parts = [r.titl, r.subt, r.body].filter(function (x) { return x && !/^(네이버\s?메일|naver\s?mail|mail\.naver\.com)$/i.test(x); });
+        if (parts.length) push({ kind: 'mail', label: '네이버 메일', who: parts[0], text: parts.length > 1 ? parts[parts.length - 1] : '', open: openUrl('https://mail.naver.com/') });
+        return;
+      }
       var kakao = /kakao/.test(r.app), sms = /mobilesms/.test(r.app);
       if ((kakao && !cfg.kakao) || (sms && !cfg.sms) || (!kakao && !sms) || !r.titl) return;
       var who = r.titl + (kakao && r.subt ? ' (' + r.subt + ')' : '');
@@ -1342,6 +1410,9 @@ function tick() {
   var cx = x + PW / 2, cyd = yd + PH * 0.6, md = vfTop - m.y; // 위에서부터 잰 거리
   var dist = Math.sqrt((m.x - cx) * (m.x - cx) + (md - cyd) * (md - cyd));
   var near = !cfg.sleep && dist < 190;
+  if (near && !nearNow) moodFor(Math.random() < 0.33 ? 'love' : 'happy', 1.6);
+  nearNow = near;
+  if (!near && !prank && Date.now() > moodUntil && Math.random() < 0.0006) moodFor(Math.random() < 0.5 ? 'love' : 'happy', 2.5);
   sleepA += ((cfg.sleep ? (dist < 170 ? 0.65 : 0.38) : 0) - sleepA) * Math.min(1, dt * 6);
   if (near && !wasNear && jumpY === 0) notice = 0.3;
   wasNear = near;
@@ -1508,6 +1579,7 @@ inputView.addSubview(inputBg); inputView.addSubview(inputField); inputView.addSu
 inputPanel.setContentView(inputView);
 
 function showInput() {
+  try { moodFor('happy', 1.5); } catch (e) { }
   if (cfg.sleep) { }
   bubble = null;
   var sx = bubbleRight ? winX + bodyC.x + bodyC.rx + 2 : winX + bodyC.x - bodyC.rx - 2 - IW, sy = winY + (H - bodyC.y) - IH / 2;
@@ -1741,7 +1813,7 @@ var timer = $.NSTimer.timerWithTimeIntervalTargetSelectorUserInfoRepeats(0.033, 
 $.NSRunLoop.currentRunLoop.addTimerForMode(timer, $.NSRunLoopCommonModes);
 if (cfg.lastVersion !== VERSION) { cfg.lastVersion = VERSION; cfg.justInstalled = false; saveCfg(); sayText('혜민 ' + VERSION + '! 새 기능: ' + hotkeyName() + ' 누르면 바로 검색창이 떠. 우클릭 → 검색창 단축키에서 바꿀 수 있어.'); }
 else if (cfg.sleep) { }
-else if (cfg.on && !cfg.id && (cfg.mail || cfg.cal)) sayText("네이버 메일·캘린더 알림을 받으려면 나를 우클릭해서 '네이버 계정 설정'을 해 줘!");
+else if (cfg.on && !cfg.id && (cfg.mail || cfg.cal)) sayText("네이버 메일 알림은 휴대폰·브라우저 알림으로 받고 있어. 더 확실하게 받으려면 우클릭 → '네이버 메일 알림 연결'!");
 else say('hello');
 log('ui ready');
 app.run;

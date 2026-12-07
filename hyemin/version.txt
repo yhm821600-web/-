@@ -1,4 +1,4 @@
-4.9
-win c6527445937f7a9dadfd5af28ab267fa03305d58d9e9cac9e1eeeebd47f4b85a
-mac d71e82a03f5eab1f42d7a20e42e984400b10190836f084942391c0d8ada0f1a4
-note 혜민이가 하얀 강아지로 변신! (우클릭 → 캐릭터)
+5.0
+win 93e127053e08ea4ed48e5f474d6f8cff28c4067d4d28cb1abeac0602c364410c
+mac e7992dcf042e24a646b2a1b4fd497dba1acea25389414446a88e2fff3e35de40
+note 혜민이 표정이 생겼어! 네이버 메일 연결도 쉬워짐
