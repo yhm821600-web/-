@@ -338,15 +338,19 @@ function findCommand(term) {
   bubble = "'" + term + "' 찾는 중… 잠깐만!"; bubbleEnd = Date.now() + 60000; if (jumpY === 0) jumpV = 520;
   if (chatVisible()) chatThink("'" + term + "' 내 컴퓨터에서 찾는 중…");
   var c = mdq(term);
-  var cmd = 'mdfind -onlyin "$HOME" "kMDItemDisplayName == \'*' + c + '*\'cd" 2>/dev/null | grep -v "/Library/" | head -300; echo @@C@@; ' +
+  var cmd = 'mdfind -onlyin "$HOME" "kMDItemDisplayName == \'*' + c + '*\'cd && kMDItemContentType == public.folder" 2>/dev/null | grep -v "/Library/" | head -100; ' +
+    'mdfind -onlyin "$HOME" "kMDItemDisplayName == \'*' + c + '*\'cd" 2>/dev/null | grep -v "/Library/" | head -300; echo @@C@@; ' +
     'mdfind -onlyin "$HOME" ' + q(term) + ' 2>/dev/null | grep -v "/Library/" | head -300';
   runAsync('fold', cmd, function (out) {
     var parts = out.split('@@C@@'), seen = {}, hits = [];
     (parts[0] + '\n' + (parts[1] || '')).split('\n').forEach(function (l) { l = l.trim(); if (l.charAt(0) === '/' && !seen[l] && hits.length < 300) { seen[l] = 1; hits.push(l); } });
     asking = false; bubble = null; if (jumpY === 0) jumpV = 520;
     if (!chatVisible()) showChat();
+    var isDir = {};
+    if (hits.length) (sh('for f in ' + hits.map(q).join(' ') + '; do [ -d "$f" ] && echo "$f"; done; true') || '').split('\n').forEach(function (l) { if (l) isDir[l] = 1; });
+    hits = hits.filter(function (h) { return isDir[h]; }).concat(hits.filter(function (h) { return !isDir[h]; }));
     if (!hits.length) chatAddPet({ kind: 'answer', text: "'" + term + "' 못 찾았어. 이름을 조금 짧게 하거나 다른 단어로 다시 찾아볼래?" });
-    else chatAddFiles("'" + term + "' " + hits.length + '개 찾았어 · 이름을 누르면 바로 열려', hits);
+    else chatAddFiles("'" + term + "' " + hits.length + '개 찾았어 · 이름을 누르면 바로 열려', hits, isDir);
   });
 }
 
@@ -540,7 +544,7 @@ function tryLocal(question, finish) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '5.8';
+var VERSION = '5.9';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -2019,7 +2023,7 @@ function renderChat() {
       chatAppend(ms, e.head + '\n', fB, ACC);
       e.files.forEach(function (p, i) {
         var name = p.split('/').pop(), dir = p.slice(0, p.length - name.length - 1);
-        chatAppend(ms, (i + 1) + '. ', fT, INK); chatAppend(ms, name, fT, LINKC, linkFor(p));
+        chatAppend(ms, (i + 1) + '. ' + (e.dirs && e.dirs[p] ? '[폴더] ' : ''), fT, INK); chatAppend(ms, name, fT, LINKC, linkFor(p));
         chatAppend(ms, '   ', fS, GRAYC); chatAppend(ms, '위치', fS, GRAYC, linkFor(dir));
         chatAppend(ms, '\n     ' + dir.replace(home, '~') + '\n', fS, GRAYC);
       });
@@ -2077,7 +2081,7 @@ function chatAddPet(n) {
   chatLog.push({ who: n.kind === 'answer' ? petName() : (n.label || petName()), text: n.text, links: n.links || [] });
   renderChat();
 }
-function chatAddFiles(head, files) { chatThinking = null; chatLog.push({ head: head, files: files }); renderChat(); }
+function chatAddFiles(head, files, dirs) { chatThinking = null; chatLog.push({ head: head, files: files, dirs: dirs || {} }); renderChat(); }
 
 // ---------- 혜민 프로젝트: 이름·지침·자료 파일·대화 기록 ----------
 var PROJ_FILE = CFG_DIR + '/projects.json';
