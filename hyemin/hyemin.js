@@ -394,16 +394,47 @@ function localContext(question, cb) {
   }
   cb(null, null);
 }
+function cleanKey(raw) {
+  raw = String(raw || '');
+  var m = raw.match(/sk-ant-[A-Za-z0-9_\-]{20,}/);
+  return m ? m[0] : raw.replace(/[\s"'​-‍﻿]/g, '');
+}
+function testKey(k) {
+  if (k.indexOf('sk-ant-') !== 0) return 'sk-ant- 로 시작하는 API 키가 아니에요.';
+  if (/\.\.\.|…/.test(k) || k.length < 60) return '키가 잘린 것 같아요. 목록에 보이는 sk-ant-…xxxx는 일부라서 안 돼요. 새 키를 만들고 그때 나오는 전체 키를 Copy 해 주세요.';
+  var o = sh("printf 'header = \"x-api-key: %s\"\\n' " + q(k) + " | /usr/bin/curl -s -S --max-time 20 -K - -H 'anthropic-version: 2023-06-01' 'https://api.anthropic.com/v1/models?limit=1' 2>&1") || '';
+  if (o.indexOf('"data"') >= 0) return null;
+  if (o.indexOf('authentication_error') >= 0) return 'Anthropic이 이 키를 모른대요. 지워졌거나 잘못 복사된 키예요. 새 키를 만들어 전체를 Copy 해 주세요.';
+  if (o.indexOf('permission_error') >= 0) return '이 키는 권한이 없어요. 새 키를 만들어 주세요.';
+  if (!o) return '인터넷 연결을 확인해 주세요.';
+  return '확인 실패: ' + o.slice(0, 120);
+}
 function apiKeyDialog() {
   app.activateIgnoringOtherApps(true);
+  var T = '혜민 · Claude API 키';
   try {
-    var r = SA.displayDialog('혜민이가 질문에 바로 대답하려면 Claude API 키가 필요해요.\n\nplatform.claude.com → Settings → API keys에서 만들 수 있어요 (사용한 만큼 요금이 나가요). 키는 macOS 키체인에만 저장돼요.',
-      { defaultAnswer: '', hiddenAnswer: true, buttons: ['키 지우기', '취소', '저장'], defaultButton: '저장', cancelButton: '취소', withTitle: '혜민 · Claude API 키' });
-    if (r.buttonReturned === '키 지우기') { sh('security delete-generic-password -s hyemin.claude -a api >/dev/null 2>&1'); sayText('API 키 지웠어.'); return; }
-    var k = String(r.textReturned).trim();
-    if (!k) return;
-    sh('security add-generic-password -U -s hyemin.claude -a api -w ' + q(k));
-    sayText('고마워! 이제 나한테 바로 물어봐.');
+    var first = SA.displayDialog('① \'키 만들러 가기\'를 누르면 platform.claude.com이 열려요.\n② 로그인 → Create Key → 만들기\n③ 새 키가 딱 한 번 보일 때 Copy를 누르고 이 창으로 돌아와 \'붙여넣기\'를 눌러요.\n\n(목록의 sk-ant-…xxxx 는 일부라서 안 돼요)',
+      { buttons: ['키 지우기', '붙여넣기', '키 만들러 가기'], defaultButton: '키 만들러 가기', withTitle: T });
+    if (first.buttonReturned === '키 지우기') { sh('security delete-generic-password -s hyemin.claude -a api >/dev/null 2>&1'); sayText('API 키 지웠어.'); return; }
+    if (first.buttonReturned === '키 만들러 가기') {
+      sh('open https://platform.claude.com/settings/keys');
+      SA.displayDialog('키를 Copy 했으면 \'붙여넣기\'를 눌러 주세요.', { buttons: ['취소', '붙여넣기'], defaultButton: '붙여넣기', cancelButton: '취소', withTitle: T });
+      app.activateIgnoringOtherApps(true);
+    }
+    var guess = cleanKey(sh('pbpaste 2>/dev/null') || '');
+    while (true) {
+      var r = SA.displayDialog('Claude API 키 (자동으로 붙여 넣었어요)', { defaultAnswer: guess.indexOf('sk-ant-') === 0 ? guess : '', buttons: ['취소', '확인하고 저장'], defaultButton: '확인하고 저장', cancelButton: '취소', withTitle: T });
+      var k = cleanKey(r.textReturned);
+      if (!k) return;
+      var err = testKey(k);
+      if (!err) {
+        sh('security add-generic-password -U -s hyemin.claude -a api -w ' + q(k));
+        sayText('API 키 확인 완료! 이제 나한테 바로 물어봐.');
+        return;
+      }
+      SA.displayDialog(err, { buttons: ['다시 넣기'], defaultButton: '다시 넣기', withTitle: T, withIcon: 'caution' });
+      guess = cleanKey(sh('pbpaste 2>/dev/null') || '');
+    }
   } catch (e) { }
 }
 
@@ -451,7 +482,7 @@ function tryLocal(question, finish) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '5.4';
+var VERSION = '5.5';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
