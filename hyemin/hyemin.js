@@ -357,10 +357,97 @@ function findCommand(term) {
   });
 }
 
+var SITES = [
+  ['네이버지도|네이버맵|지도|맵', 'https://map.naver.com/', 'https://map.naver.com/p/search/{q}', '네이버 지도'],
+  ['카카오맵|카카오지도|다음지도', 'https://map.kakao.com/', 'https://map.kakao.com/?q={q}', '카카오맵'],
+  ['구글지도|구글맵', 'https://www.google.com/maps', 'https://www.google.com/maps/search/{q}', '구글 지도'],
+  ['네이버메일|메일', 'https://mail.naver.com/', '', '네이버 메일'],
+  ['네이버블로그|블로그', 'https://section.blog.naver.com/', 'https://search.naver.com/search.naver?where=blog&query={q}', '네이버 블로그'],
+  ['네이버카페|카페', 'https://section.cafe.naver.com/', 'https://search.naver.com/search.naver?where=article&query={q}', '네이버 카페'],
+  ['네이버뉴스|뉴스', 'https://news.naver.com/', 'https://search.naver.com/search.naver?where=news&query={q}', '네이버 뉴스'],
+  ['네이버증권|증권', 'https://finance.naver.com/', 'https://finance.naver.com/search/searchList.naver?query={q}', '네이버 증권'],
+  ['네이버날씨', 'https://weather.naver.com/', '', '네이버 날씨'],
+  ['파파고|번역기', 'https://papago.naver.com/', 'https://papago.naver.com/?sk=auto&tk=ko&st={q}', '파파고'],
+  ['네이버', 'https://www.naver.com/', 'https://search.naver.com/search.naver?query={q}', '네이버'],
+  ['다음', 'https://www.daum.net/', 'https://search.daum.net/search?q={q}', '다음'],
+  ['구글드라이브', 'https://drive.google.com/', '', '구글 드라이브'],
+  ['지메일|구글메일', 'https://mail.google.com/', '', '지메일'],
+  ['구글', 'https://www.google.com/', 'https://www.google.com/search?q={q}', '구글'],
+  ['유튜브|youtube', 'https://www.youtube.com/', 'https://www.youtube.com/results?search_query={q}', '유튜브'],
+  ['쿠팡', 'https://www.coupang.com/', 'https://www.coupang.com/np/search?q={q}', '쿠팡'],
+  ['11번가', 'https://www.11st.co.kr/', 'https://search.11st.co.kr/Search.tmall?kwd={q}', '11번가'],
+  ['지마켓|g마켓', 'https://www.gmarket.co.kr/', 'https://www.gmarket.co.kr/n/search?keyword={q}', 'G마켓'],
+  ['나무위키', 'https://namu.wiki/', 'https://namu.wiki/w/{q}', '나무위키'],
+  ['위키백과|위키피디아', 'https://ko.wikipedia.org/', 'https://ko.wikipedia.org/w/index.php?search={q}', '위키백과'],
+  ['클로드|claude', 'https://claude.ai/', 'https://claude.ai/new?q={q}', 'Claude'],
+  ['챗gpt|chatgpt|챗지피티', 'https://chatgpt.com/', 'https://chatgpt.com/?q={q}', 'ChatGPT'],
+  ['국가법령정보센터|법령정보|법제처|법령', 'https://www.law.go.kr/', 'https://www.law.go.kr/lsSc.do?menuId=1&query={q}', '국가법령정보센터'],
+  ['산업안전포털', 'https://portal.kosha.or.kr/', '', '산업안전포털'],
+  ['안전보건공단|코샤|kosha', 'https://www.kosha.or.kr/', '', '안전보건공단'],
+  ['고용노동부|노동부', 'https://www.moel.go.kr/', '', '고용노동부'],
+  ['건설근로자공제회|퇴직공제', 'https://www.cw.or.kr/', '', '건설근로자공제회'],
+  ['나라장터', 'https://www.g2b.go.kr/', '', '나라장터'],
+  ['홈택스', 'https://www.hometax.go.kr/', '', '홈택스'],
+  ['정부24', 'https://www.gov.kr/', 'https://www.gov.kr/search?srhQuery={q}', '정부24'],
+  ['기상청', 'https://www.weather.go.kr/', '', '기상청'],
+  ['여수시청|여수시', 'https://www.yeosu.go.kr/', '', '여수시청'],
+  ['코레일|기차표', 'https://www.letskorail.com/', '', '코레일'],
+  ['srt', 'https://etk.srail.kr/', '', 'SRT'],
+  ['원드라이브|onedrive', 'https://onedrive.live.com/', '', 'OneDrive'],
+  ['인스타그램|인스타', 'https://www.instagram.com/', '', '인스타그램'],
+  ['페이스북', 'https://www.facebook.com/', '', '페이스북'],
+  ['넷플릭스', 'https://www.netflix.com/', '', '넷플릭스']];
+// "네이버 지도 열어줘", "유튜브에서 안전교육 틀어줘", "여수 엑스포 지도", "○○ 검색해줘" → 인터넷 창 바로 열기
+function stripVerb(t) {
+  t = t.replace(/\s*(을|를|좀)?\s*(검색\s*해\s*줘|검색해|검색|찾아\s*줘|찾아봐|찾아|찾기|보여\s*줘|보여|틀어\s*줘|틀어|재생\s*해\s*줘|재생|열어\s*줘|열어|알려\s*줘|해\s*줘|줘|주세요|요)?\s*[?.!~]*$/, '');
+  return t.trim().replace(/^['"‘’“”]+|['"‘’“”]+$/g, '').trim();
+}
+function findSite(text) {
+  var norm = text.toLowerCase().replace(/\s+/g, ''), best = null, alias = null;
+  SITES.forEach(function (s) { s[0].split('|').forEach(function (a) { if (a && norm.indexOf(a) >= 0 && (!alias || a.length > alias.length)) { best = s; alias = a; } }); });
+  return best ? { s: best, a: alias } : null;
+}
+function siteCommand(q0) {
+  var url = null, msg = null, m = q0.match(/^(.+?)\s*(에서|으로|로)\s+(.+)$/);
+  if (m) {
+    var f = findSite(m[1]), term = stripVerb(m[3]);
+    if (f && m[1].toLowerCase().replace(/\s+/g, '').length <= f.a.length + 3 && term) {
+      if (f.s[2]) { url = f.s[2].replace('{q}', encodeURIComponent(term)); msg = f.s[3] + "에서 '" + term + "' 찾아봤어!"; }
+      else { url = f.s[1]; msg = f.s[3] + ' 열었어!'; }
+    }
+  }
+  var openVerb = /열어|켜\s*줘|켜봐|들어가|접속|띄워|가\s*줘|가자|이동|보여\s*줘/.test(q0);
+  if (!url && openVerb) {
+    var f2 = findSite(q0);
+    var rest = q0.toLowerCase().replace(/\s+/g, '').replace(f2 ? f2.a : '\u0000', '').replace(/(사이트|홈페이지|웹|인터넷|창|좀|을|를|에|열어줘|열어|켜줘|켜봐|들어가줘|들어가|접속해줘|접속|띄워줘|띄워|가줘|가자|이동해줘|이동|보여줘|줘|요|[?.!~])/g, '');
+    if (f2 && rest.length <= 2) { url = f2.s[1]; msg = f2.s[3] + ' 열었어!'; }
+    else if (/사이트|홈페이지/.test(q0)) {
+      var name = stripVerb(q0.replace(/(사이트|홈페이지|웹)/g, ' '));
+      if (name) { url = 'https://search.naver.com/search.naver?query=' + encodeURIComponent(name + ' 홈페이지'); msg = "'" + name + "' 홈페이지 찾아서 열었어!"; }
+    }
+  }
+  if (!url) {
+    var mm = q0.match(/^(.+?)\s*(지도|위치|길\s*찾기|가는\s*길)\s*(보여\s*줘|알려\s*줘|찾아\s*줘|열어\s*줘)?\s*[?.!~]*$/);
+    if (mm) { var place = mm[1].trim(); if (place && (!/^지도/.test(mm[2]) || !findSite(place))) { url = 'https://map.naver.com/p/search/' + encodeURIComponent(place); msg = "네이버 지도에서 '" + place + "' 찾아봤어!"; } }
+  }
+  if (!url) {
+    var ms = q0.match(/^(.+?)\s*(을|를)?\s*검색\s*(해\s*줘|해|좀)?\s*[?.!~]*$/);
+    if (ms) { var t = ms[1].trim(); url = 'https://search.naver.com/search.naver?query=' + encodeURIComponent(t); msg = "네이버에서 '" + t + "' 검색했어!"; }
+  }
+  if (!url) return null;
+  sh('open ' + q(url));
+  var n = buildAnswer(q0, msg, [], null);
+  n.buttons = [['다시 열기', function () { sh('open ' + q(url)); }]];
+  try { n.links = [['다시 열기', $.NSURL.URLWithString(url)]]; } catch (e) { }
+  return n;
+}
+
 function ask(question) {
   if (asking) { sayText('앗, 아직 앞 질문 생각 중이야. 잠깐만!'); return; }
   var ft = folderTerm(question);
   if (ft !== null) { findCommand(ft); return; }
+  var site = null; try { site = siteCommand(question); } catch (e) { }
+  if (site) { bubble = null; if (chatVisible()) chatAddPet(site); else showNow(site); if (jumpY === 0) jumpV = 520; return; }
   asking = true;
   bubble = '음… 찾아보는 중이야'; bubbleEnd = Date.now() + 100000; if (jumpY === 0) jumpV = 520;
   if (chatVisible()) chatThink('음… 생각하는 중이야');
@@ -614,7 +701,7 @@ function noKeyAnswer(question) {
 // 대박 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '7.9';
+var VERSION = '8.0';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -2692,5 +2779,5 @@ catch (err) {
   var A = Application.currentApplication(); A.includeStandardAdditions = true;
   var msg = String(err) + (err && err.line ? ' (줄 ' + err.line + ')' : '');
   try { A.doShellScript("echo \"$(date) CRASH: \"" + JSON.stringify(msg).replace(/[$`]/g, '') + " >> ~/Library/Logs/Hyemin.log"); } catch (e2) { }
-  try { A.displayDialog('대박이 켜지다가 문제가 생겼어요.\n\n' + msg + '\n\n이 내용을 Claude에게 알려 주세요.', { buttons: ['확인'], defaultButton: '확인', withTitle: '대박 ' + '오류', withIcon: 'caution' }); } catch (e3) { }
+  try { A.displayDialog('혜민이 켜지다가 문제가 생겼어요.\n\n' + msg + '\n\n이 내용을 Claude에게 알려 주세요.', { buttons: ['확인'], defaultButton: '확인', withTitle: '혜민 ' + '오류', withIcon: 'caution' }); } catch (e3) { }
 }
