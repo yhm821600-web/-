@@ -700,7 +700,7 @@ function noKeyAnswer(question) {
 // 대박 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '8.6';
+var VERSION = '8.7';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -882,13 +882,15 @@ ObjC.registerSubclass({
     'top:': { types: ['void', ['id']], implementation: function () { setTop(!onTop); } },
     'quit:': { types: ['void', ['id']], implementation: function () { cfg.posx = x; cfg.posy = yd; saveCfg(); if (/hyemin/i.test(TMP) && TMP.length > 10) sh('rm -rf ' + q(TMP)); app.terminate($()); } },
     'notiOn:': { types: ['void', ['id']], implementation: function () { setOn(!cfg.on); } },
-    'kMail:': { types: ['void', ['id']], implementation: function () { cfg.mail = !cfg.mail; changed(); sayText('네이버 메일 알림 ' + (cfg.mail ? '켰어!' : '껐어.')); } },
+    'kMail:': { types: ['void', ['id']], implementation: function () { cfg.mail = !cfg.mail; changed(); sayText('메일 알림 ' + (cfg.mail ? '켰어!' : '껐어.')); } },
     'kClock:': { types: ['void', ['id']], implementation: function () { cfg.clock = cfg.clock === false; changed(); sayText('정각·점심 알림 ' + (cfg.clock ? '켰어!' : '껐어.')); } },
     'kCal:': { types: ['void', ['id']], implementation: function () { cfg.cal = !cfg.cal; changed(); sayText('네이버 캘린더 알림 ' + (cfg.cal ? '켰어!' : '껐어.')); } },
     'kSms:': { types: ['void', ['id']], implementation: function () { cfg.sms = !cfg.sms; changed(); sayText('문자 알림 ' + (cfg.sms ? '켰어!' : '껐어.')); } },
     'kKakao:': { types: ['void', ['id']], implementation: function () { cfg.kakao = !cfg.kakao; changed(); sayText('카카오톡 알림 ' + (cfg.kakao ? '켰어!' : '껐어.')); } },
     'updNow:': { types: ['void', ['id']], implementation: function () { checkUpdateNow(); } },
     'account:': { types: ['void', ['id']], implementation: function () { accountDialog(); } },
+    'accDaum:': { types: ['void', ['id']], implementation: function () { mailDialog('daum'); } },
+    'accGmail:': { types: ['void', ['id']], implementation: function () { mailDialog('gmail'); } },
     'city:': { types: ['void', ['id']], implementation: function () { cityDialog(); } },
     'brief:': { types: ['void', ['id']], implementation: function () { wakeBrief(); } },
     'newChat:': { types: ['void', ['id']], implementation: function () { newChat(); } },
@@ -973,10 +975,10 @@ petMenu.addItem($.NSMenuItem.separatorItem);
 petMenu.addItem($.NSMenuItem.separatorItem);
 var notiHead = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('알림 켜기·끄기', null, ''); notiHead.setEnabled(false); petMenu.addItem(notiHead);
 petMenu.setAutoenablesItems(false);
-var miClock = item('정각·점심 알림', 'kClock:'), miOn = item('모든 알림', 'notiOn:'), miKakao = item('카카오톡 알림', 'kKakao:'), miSms = item('문자 알림', 'kSms:'), miMail = item('네이버 메일 알림', 'kMail:'), miCal = item('네이버 캘린더 알림', 'kCal:');
+var miClock = item('정각·점심 알림', 'kClock:'), miOn = item('모든 알림', 'notiOn:'), miKakao = item('카카오톡 알림', 'kKakao:'), miSms = item('문자 알림', 'kSms:'), miMail = item('메일 알림 (네이버·다음·구글)', 'kMail:'), miCal = item('네이버 캘린더 알림', 'kCal:');
 [miOn, miKakao, miSms, miMail, miCal, miClock].forEach(function (m) { petMenu.addItem(m); });
 petMenu.addItem($.NSMenuItem.separatorItem);
-petMenu.addItem(item('네이버 메일 알림 연결…', 'account:'));
+petMenu.addItem(mailConnectMenu());
 petMenu.addItem(item('업데이트 확인 (지금 ' + VERSION + ')', 'updNow:'));
 petMenu.addItem(item('Claude API 키 설정…', 'apikey:'));
 petMenu.addItem(item('날씨 지역 설정…', 'city:'));
@@ -991,7 +993,7 @@ var miTop = item('항상 다른 창 위에', 'top:');
 miTop.setState(1);
 trayMenu.addItem(miTop);
 var trayOn = item('알림 받기', 'notiOn:'); trayMenu.addItem(trayOn);
-trayMenu.addItem(item('네이버 메일 알림 연결…', 'account:'));
+trayMenu.addItem(mailConnectMenu());
 trayMenu.addItem(item('업데이트 확인 (지금 ' + VERSION + ')', 'updNow:'));
 trayMenu.addItem(item('Claude API 키 설정…', 'apikey:'));
 trayMenu.addItem(item('날씨 지역 설정…', 'city:'));
@@ -1069,7 +1071,7 @@ function syncMenu() {
   miSleep.setTitle(cfg.sleep ? '깨우기' : '잠자기'); traySleep.setTitle(cfg.sleep ? '깨우기' : '잠자기');
   miOn.setState(cfg.on ? 1 : 0); trayOn.setState(cfg.on ? 1 : 0);
   miOn.setTitle('모든 알림 · ' + (cfg.on ? '켜짐' : '꺼짐'));
-  [[miKakao, '카카오톡 알림', cfg.kakao], [miSms, '문자 알림', cfg.sms], [miMail, '네이버 메일 알림', cfg.mail], [miCal, '네이버 캘린더 알림', cfg.cal], [miClock, '정각·점심 알림', cfg.clock !== false]].forEach(function (p) {
+  [[miKakao, '카카오톡 알림', cfg.kakao], [miSms, '문자 알림', cfg.sms], [miMail, '메일 알림 (네이버·다음·구글)', cfg.mail], [miCal, '네이버 캘린더 알림', cfg.cal], [miClock, '정각·점심 알림', cfg.clock !== false]].forEach(function (p) {
     var on = p[2] && cfg.on; p[0].setState(on ? 1 : 0); p[0].setTitle(p[1] + ' · ' + (on ? '켜짐' : '꺼짐')); p[0].setEnabled(cfg.on);
   });
 }
@@ -1078,6 +1080,60 @@ function setOn(v) {
   cfg.on = v; changed();
   if (!v) { notices = []; cur = null; }
   sayText(v ? '알림 켰어! 새 소식 오면 바로 알려 줄게.' : '알림 껐어. 조용히 벽에 붙어 있을게.');
+}
+function mailConnectMenu() {
+  var top = item('메일 알림 연결', null), sub = $.NSMenu.alloc.initWithTitle('메일 알림 연결');
+  sub.addItem(item('네이버 메일…', 'account:'));
+  sub.addItem(item('다음 메일…', 'accDaum:'));
+  sub.addItem(item('구글 메일 (Gmail)…', 'accGmail:'));
+  top.setSubmenu(sub);
+  return top;
+}
+// 다음·구글 메일: IMAP + 앱 비밀번호
+function mailDialog(kind) {
+  app.activateIgnoringOtherApps(true);
+  var daum = kind === 'daum', name = daum ? '다음' : '구글', host = daum ? 'imap.daum.net' : 'imap.gmail.com';
+  var svc = daum ? 'hyemin.daum' : 'hyemin.gmail', idKey = daum ? 'daumId' : 'gmailId', T = '대박 · ' + name + ' 메일 알림';
+  try {
+    var cur = cfg[idKey] || '';
+    var btns = cur ? ['계정 지우기', '닫기', '연결하기'] : ['닫기', '연결하기'];
+    var r0 = SA.displayDialog(name + ' 메일 연결 (새 메일 오면 바로 알려 줘요)\n\n' +
+      (daum ? '① 다음 메일 → ⚙환경설정 → IMAP/POP3 → IMAP 사용함 → 저장\n② 카카오계정 2단계 인증을 쓰면 앱 비밀번호 만들기\n③ 메일 주소와 비밀번호 입력'
+            : '① 구글 계정 → 보안 → 2단계 인증 켜기\n② 앱 비밀번호 만들기 (이름: 대박) → 16자리 복사\n③ 메일 주소와 앱 비밀번호 입력') +
+      (cur ? '\n\n지금 연결된 주소: ' + cur : ''), { buttons: btns, defaultButton: '연결하기', cancelButton: '닫기', withTitle: T });
+    if (r0.buttonReturned === '계정 지우기') {
+      sh('security delete-generic-password -s ' + svc + ' -a ' + q(cur) + ' >/dev/null 2>&1');
+      cfg[idKey] = ''; changed(); sayText(name + ' 메일 연결 지웠어.'); return;
+    }
+    if (daum) {
+      sh('open https://mail.daum.net/');
+      SA.displayDialog('방금 열린 다음 메일에서\n\n⚙ 환경설정 → IMAP/POP3 → IMAP 사용함 → 저장\n\n다 했으면 \'다음\'을 눌러 주세요.', { buttons: ['취소', '다음'], defaultButton: '다음', cancelButton: '취소', withTitle: T });
+    } else {
+      sh('open https://myaccount.google.com/apppasswords');
+      SA.displayDialog('방금 열린 구글 앱 비밀번호 화면에서\n(2단계 인증이 꺼져 있으면 먼저 켜야 해요)\n\n앱 이름에 \'대박\' → 만들기 → 16자리 비밀번호 복사\n\n다 했으면 \'다음\'을 눌러 주세요.', { buttons: ['취소', '다음'], defaultButton: '다음', cancelButton: '취소', withTitle: T });
+    }
+    app.activateIgnoringOtherApps(true);
+    var r = SA.displayDialog(name + ' 메일 주소' + (daum ? ' (예: abc@daum.net, abc@hanmail.net)' : ' (예: abc@gmail.com)'), { defaultAnswer: cur, buttons: ['취소', '다음'], defaultButton: '다음', cancelButton: '취소', withTitle: T });
+    var uid = String(r.textReturned).trim();
+    if (!uid) return;
+    var tries = uid.indexOf('@') >= 0 ? [uid] : daum ? [uid + '@daum.net', uid + '@hanmail.net', uid] : [uid + '@gmail.com'];
+    while (true) {
+      var p = SA.displayDialog((daum ? '비밀번호 (2단계 인증을 쓰면 앱 비밀번호)' : '앱 비밀번호 16자리 (구글 로그인 비밀번호는 안 돼요)') + '\n\n맥 키체인에만 저장돼요.',
+        { defaultAnswer: '', hiddenAnswer: true, buttons: ['취소', '연결하기'], defaultButton: '연결하기', cancelButton: '취소', withTitle: T });
+      var pw = daum ? String(p.textReturned).trim() : String(p.textReturned).replace(/\s/g, '');
+      var code = -1, got = null;
+      tries.some(function (t) {
+        sh('security add-generic-password -U -s ' + svc + ' -a ' + q(t) + ' -w ' + q(pw));
+        code = parseInt(String(sh(curl(svc, t) + "--max-time 20 --url 'imaps://" + host + ":993/INBOX' -X 'EXAMINE INBOX' >/dev/null 2>&1; echo $?")).trim(), 10);
+        if (code !== 67) { got = t; return true; }
+        sh('security delete-generic-password -s ' + svc + ' -a ' + q(t) + ' >/dev/null 2>&1');
+        return false;
+      });
+      if (code === 0) { cfg[idKey] = got; cfg.mail = true; changed(); sayText(name + ' 메일 연결 성공! 새 메일 오면 바로 알려 줄게.'); return; }
+      SA.displayDialog(code === 67 ? (daum ? '로그인이 안 됐어요.\nIMAP 사용함을 켜고 저장했는지, 비밀번호(2단계 인증이면 앱 비밀번호)를 확인해 주세요.' : '로그인이 안 됐어요.\n2단계 인증을 켜고 만든 16자리 앱 비밀번호를 넣었는지 확인해 주세요.') : name + '에 연결이 안 돼요. 인터넷을 확인해 주세요.',
+        { buttons: ['그만하기', '다시 입력'], defaultButton: '다시 입력', cancelButton: '그만하기', withTitle: T, withIcon: 'caution' });
+    }
+  } catch (e) { }
 }
 function accountDialog() {
   app.activateIgnoringOtherApps(true);
@@ -2041,36 +2097,42 @@ function openApp(a) { return function () { sh('open -a ' + q(a) + ' >/dev/null 2
 
 var lastError = '';
 function fail(what, code) {
-  var m = code === 67 ? '네이버 로그인이 안 돼. 우클릭 → 네이버 메일 알림 연결을 확인해 줘.' : what + ' 연결이 잠깐 안 돼. 조금 있다 다시 볼게.';
+  var acct = /^다음/.test(what) ? '다음' : /^구글/.test(what) ? '구글' : '네이버';
+  var m = code === 67 ? acct + ' 로그인이 안 돼. 우클릭 → 메일 알림 연결 → ' + acct + ' 메일을 확인해 줘.' : what + ' 연결이 잠깐 안 돼. 조금 있다 다시 볼게.';
   if (m === lastError) return; lastError = m; sayText(m);
 }
-function curl() {
-  return 'ID=' + q(cfg.id) + '; PW=$(security find-generic-password -s hyemin.naver -a "$ID" -w 2>/dev/null); ' +
+function curl(svc, uid) {
+  return 'ID=' + q(uid || cfg.id) + '; PW=$(security find-generic-password -s ' + (svc || 'hyemin.naver') + ' -a "$ID" -w 2>/dev/null); ' +
     'printf \'user = "%s:%s"\\n\' "$ID" "$(printf %s "$PW" | sed \'s/[\\\\"]/\\\\&/g\')" | /usr/bin/curl -s -S --max-time 25 -K - ';
 }
 
-// 네이버 메일 (IMAP)
-var mailLast = -1;
-var IMAP = "--url 'imaps://imap.naver.com:993/INBOX' ";
-function checkMail() {
-  runAsync('mailsearch', curl() + IMAP + "-X 'UID SEARCH UNSEEN'", function (out, code) {
-    if (code !== 0) { fail('네이버 메일', code); return; }
-    lastError = '';
+// 메일 (IMAP: 네이버·다음·구글)
+var BOXES = [
+  { key: 'naver', name: '네이버 메일', host: 'imap.naver.com', web: 'https://mail.naver.com/', svc: 'hyemin.naver', id: function () { return cfg.id; }, last: -1 },
+  { key: 'daum', name: '다음 메일', host: 'imap.daum.net', web: 'https://mail.daum.net/', svc: 'hyemin.daum', id: function () { return cfg.daumId; }, last: -1 },
+  { key: 'gmail', name: '구글 메일', host: 'imap.gmail.com', web: 'https://mail.google.com/', svc: 'hyemin.gmail', id: function () { return cfg.gmailId; }, last: -1 }
+];
+function checkMail(b) {
+  var C = function () { return curl(b.svc, b.id()); };
+  var IMAP = "--url 'imaps://" + b.host + ":993/INBOX' ";
+  runAsync('ms_' + b.key, C() + IMAP + "-X 'UID SEARCH UNSEEN'", function (out, code) {
+    if (code !== 0) { fail(b.name, code); return; }
+    if (lastError.indexOf(b.name.slice(0, 2)) >= 0) lastError = '';
     var uids = imapSearch(out);
-    if (mailLast < 0) { mailLast = uids.length ? Math.max.apply(null, uids) : 0; return; }
-    var fresh = uids.filter(function (u) { return u > mailLast; }).sort(function (a, b) { return a - b; });
+    if (b.last < 0) { b.last = uids.length ? Math.max.apply(null, uids) : 0; return; }
+    var fresh = uids.filter(function (u) { return u > b.last; }).sort(function (x, y) { return x - y; });
     if (!fresh.length) return;
-    mailLast = Math.max.apply(null, fresh);
-    runAsync('mailfetch', curl() + IMAP + "-X 'UID FETCH " + fresh.slice(-3).join(',') + " (BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)])'", function (raw) {
-      var heads = imapHeaders(raw), open = openUrl('https://mail.naver.com/');
-      if (fresh.length > 3) push({ kind: 'mail', label: '네이버 메일', who: '새 메일 ' + fresh.length + '통', text: heads.length ? heads[heads.length - 1][0] + ' 외' : '', open: open });
+    b.last = Math.max.apply(null, fresh);
+    runAsync('mf_' + b.key, C() + IMAP + "-X 'UID FETCH " + fresh.slice(-3).join(',') + " (BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)])'", function (raw) {
+      var heads = imapHeaders(raw), open = openUrl(b.web);
+      if (fresh.length > 3) push({ kind: 'mail', label: b.name, who: '새 메일 ' + fresh.length + '통', text: heads.length ? heads[heads.length - 1][0] + ' 외' : '', open: open });
       else {
         var ids = fresh.slice(-3);
         heads.forEach(function (h, i) {
-          if (i >= ids.length) { push({ kind: 'mail', label: '네이버 메일', who: h[0], text: h[1], maxLines: 5, open: open }); return; }
-          runAsync('mailbody' + i, curl() + IMAP + "-X 'UID FETCH " + ids[i] + " (BODY.PEEK[]<0.20000>)'", function (body) {
+          if (i >= ids.length) { push({ kind: 'mail', label: b.name, who: h[0], text: h[1], maxLines: 5, open: open }); return; }
+          runAsync('mb_' + b.key + i, C() + IMAP + "-X 'UID FETCH " + ids[i] + " (BODY.PEEK[]<0.20000>)'", function (body) {
             var pv = mailPreview(body);
-            push({ kind: 'mail', label: '네이버 메일', who: h[0], text: h[1] + (pv ? '\n' + pv : ''), maxLines: 5, open: open });
+            push({ kind: 'mail', label: b.name, who: h[0], text: h[1] + (pv ? '\n' + pv : ''), maxLines: 5, open: open });
           });
         });
       }
@@ -2189,12 +2251,12 @@ function checkNotifs() {
 }
 
 var nextMail = 0, nextCal = 0, nextNotif = 0, nextRemind = 0;
-function resetWatch() { mailLast = -1; cal.keys = null; cal.list = null; notifLast = -1; notifMode = null; badges = {}; lastError = ''; nextMail = nextCal = 0; }
+function resetWatch() { BOXES.forEach(function (b) { b.last = -1; }); cal.keys = null; cal.list = null; notifLast = -1; notifMode = null; badges = {}; lastError = ''; nextMail = nextCal = 0; }
 function watchTick(now) {
   pollJobs();
   var acct = !!cfg.id;
   if (now >= nextNotif) { nextNotif = now + 4000; checkNotifs(); }
-  if (now >= nextMail) { nextMail = now + 60000; if (cfg.on && cfg.mail && acct) checkMail(); else mailLast = -1; }
+  if (now >= nextMail) { nextMail = now + 60000; BOXES.forEach(function (b) { if (cfg.on && cfg.mail && b.id()) checkMail(b); else b.last = -1; }); }
   if (now >= nextCal) { nextCal = now + 300000; if (cfg.on && cfg.cal && acct) loadCalendar(); else cal.keys = null; }
   if (now >= nextRemind) { nextRemind = now + 15000; if (cfg.on && cfg.cal) remind(); }
 }
@@ -2851,11 +2913,10 @@ var timer = $.NSTimer.timerWithTimeIntervalTargetSelectorUserInfoRepeats(0.033, 
 $.NSRunLoop.currentRunLoop.addTimerForMode(timer, $.NSRunLoopCommonModes);
 if (cfg.lastVersion !== VERSION) { cfg.lastVersion = VERSION; cfg.justInstalled = false; saveCfg(); sayText('대박 ' + VERSION + '! 새 기능: ' + hotkeyName() + ' 누르면 바로 검색창이 떠. 우클릭 → 검색창 단축키에서 바꿀 수 있어.'); }
 else if (cfg.sleep) { }
-else if (cfg.on && !cfg.id && (cfg.mail || cfg.cal)) sayText("네이버 메일 알림은 휴대폰·브라우저 알림으로 받고 있어. 더 확실하게 받으려면 우클릭 → '네이버 메일 알림 연결'!");
+else if (cfg.on && !cfg.id && (cfg.mail || cfg.cal)) sayText("네이버 메일 알림은 휴대폰·브라우저 알림으로 받고 있어. 더 확실하게 받으려면 우클릭 → 메일 알림 연결!");
 else say('hello');
 log('ui ready');
 app.run;
-
 }
 try { hyeminMain(); }
 catch (err) {
