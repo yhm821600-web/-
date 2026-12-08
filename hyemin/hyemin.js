@@ -369,10 +369,10 @@ function ask(question) {
   if (!keyOk && tryLocal(question, finish)) return;
   if (!keyOk) {
     var g = guessNames(question);
-    if (!g.names.length) { var n0 = buildAnswer(question, "내가 바로 대답하려면 Claude API 키가 필요해. 우클릭 → 'Claude API 키 설정'에서 넣어 줘. 지금은 Claude에서 열어 볼 수 있어.", [], null); n0.buttons.unshift(['API 키 설정', apiKeyDialog]); finish(n0); return; }
+    if (!g.names.length) { finish(noKeyAnswer(question)); return; }
     findTargets(g.kind, g.names, function (found) {
       if (found.length) finish(buildAnswer(question, '컴퓨터에서 찾았어! 열기를 눌러 봐.', found, null));
-      else { var n1 = buildAnswer(question, "내가 바로 대답하려면 Claude API 키가 필요해. 우클릭 → 'Claude API 키 설정'에서 넣어 줘. 지금은 Claude에서 열어 볼 수 있어.", [], null); n1.buttons.unshift(['API 키 설정', apiKeyDialog]); finish(n1); }
+      else finish(noKeyAnswer(question));
     });
     return;
   }
@@ -541,13 +541,80 @@ function tryLocal(question, finish) {
     });
     return true;
   }
+  return freeAnswer(question, finish);
+}
+
+// ---------- API 키 없이도 대답하기 (무료 공개 정보) ----------
+function openBtn(label, url) { return [label, function () { sh('open ' + q(url)); }]; }
+function plainAns(question, text, btns, lines) { var n = buildAnswer(question, text, [], null); n.buttons = btns || []; n.links = (btns || []).map(function (b) { return [b[0], b[2] ? $.NSURL.URLWithString(b[2]) : null]; }).filter(function (l) { return l[1]; }); if (lines) n.maxLines = lines; return n; }
+function ob(label, url) { return [label, function () { sh('open ' + q(url)); }, url]; }
+var DOWK = ['일', '월', '화', '수', '목', '금', '토'];
+function freeAnswer(question, finish) {
+  var now = new Date(), m;
+  if (/몇\s*시|지금\s*시간|현재\s*시간/.test(question)) { var h = now.getHours(); finish(plainAns(question, '지금은 ' + (h < 12 ? '오전 ' : '오후 ') + (h % 12 === 0 ? 12 : h % 12) + '시 ' + now.getMinutes() + '분이야!')); return true; }
+  if (/오늘\s*(며칠|몇\s*일|날짜)|무슨\s*요일|몇\s*월\s*며칠/.test(question)) { finish(plainAns(question, '오늘은 ' + now.getFullYear() + '년 ' + (now.getMonth() + 1) + '월 ' + now.getDate() + '일 ' + DOWK[now.getDay()] + '요일이야.')); return true; }
+  m = question.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*까지/);
+  if (m || /크리스마스까지|설날까지|새해까지/.test(question)) {
+    var t = m ? new Date(now.getFullYear(), +m[1] - 1, +m[2]) : question.indexOf('크리스마스') >= 0 ? new Date(now.getFullYear(), 11, 25) : new Date(now.getFullYear() + 1, 0, 1);
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (t < today) t.setFullYear(t.getFullYear() + 1);
+    var d = Math.round((t - today) / 864e5);
+    finish(plainAns(question, (t.getMonth() + 1) + '월 ' + t.getDate() + '일까지 ' + (d === 0 ? '바로 오늘이야!' : d + '일 남았어. (D-' + d + ')'))); return true;
+  }
+  var expr = question.replace(/×|x|X/g, '*').replace(/÷/g, '/').replace(/,/g, '').replace(/(은|는|이|가)?\s*(얼마야|얼마|계산해\s*줘|계산|몇이야|=|\?)/g, ' ').trim();
+  if (/^[\d\s.+\-*\/()%]+$/.test(expr) && /\d\s*[+\-*\/%]\s*\d/.test(expr)) {
+    try { var v = Function('return (' + expr.replace(/(\d+(?:\.\d+)?)\s*%/g, '($1/100)') + ')')(); if (isFinite(v)) { finish(plainAns(question, expr + ' = ' + (Math.round(v * 10000) / 10000).toLocaleString('ko-KR'))); return true; } } catch (e) { }
+  }
+  if (/환율|달러|엔화|유로|위안/.test(question)) {
+    runAsync('fx', curlGet('https://open.er-api.com/v6/latest/USD'), function (out) {
+      try {
+        var r = JSON.parse(out).rates, k = r.KRW, f = function (x) { return (Math.round(x * 10) / 10).toLocaleString('ko-KR'); };
+        finish(plainAns(question, '오늘 환율 (원화 기준)\n미국 1달러 = ' + f(k) + '원\n일본 100엔 = ' + f(k / r.JPY * 100) + '원\n유로 1유로 = ' + f(k / r.EUR) + '원\n중국 1위안 = ' + f(k / r.CNY) + '원',
+          [ob('환율 보기', 'https://m.stock.naver.com/marketindex/home/exchangeRate/exchange')], 6));
+      } catch (e) { finish(noKeyAnswer(question)); }
+    });
+    return true;
+  }
+  if (/뉴스|소식|헤드라인/.test(question)) {
+    var topic = question.replace(/(오늘|최신|최근|주요|뉴스|소식|헤드라인|알려\s*줘|보여\s*줘|좀|뭐\s*있어|[?!.,~])/g, ' ').trim();
+    var url = topic ? 'https://news.google.com/rss/search?q=' + encodeURIComponent(topic) + '&hl=ko&gl=KR&ceid=KR:ko' : 'https://news.google.com/rss?hl=ko&gl=KR&ceid=KR:ko';
+    runAsync('news', curlGet(url), function (xml) {
+      var re = /<item>[\s\S]*?<title>([\s\S]*?)<\/title>[\s\S]*?<link>([\s\S]*?)<\/link>/g, mm, lines = [], btns = [];
+      while ((mm = re.exec(xml)) && lines.length < 5) {
+        var tt = unxml(mm[1].replace(/<!\[CDATA\[|\]\]>/g, '')), lk = unxml(mm[2]);
+        lines.push((lines.length + 1) + '. ' + tt); btns.push(ob((lines.length) + '번 기사', lk));
+      }
+      finish(lines.length ? plainAns(question, (topic ? "'" + topic + "' " : '') + '최신 뉴스야!\n' + lines.join('\n'), btns, 12) : noKeyAnswer(question));
+    });
+    return true;
+  }
+  m = question.match(/^(.+?)(이|가)?\s*(뭐야|뭐예요|뭔가요|뭐지|뭐임|란\??$|이란|에\s*대해|설명|누구야|누구예요|누구)/);
+  var term = m ? m[1].trim() : null;
+  if (term && term.length >= 2) {
+    runAsync('wiki', curlGet('https://ko.wikipedia.org/w/api.php?action=opensearch&limit=1&format=json&search=' + encodeURIComponent(term)), function (out) {
+      var title = null; try { title = JSON.parse(out)[1][0]; } catch (e) { }
+      if (!title) { finish(noKeyAnswer(question)); return; }
+      var wt = encodeURIComponent(title.replace(/ /g, '_'));
+      runAsync('wiki2', curlGet('https://ko.wikipedia.org/api/rest_v1/page/summary/' + wt), function (o2) {
+        var ex = null; try { ex = JSON.parse(o2).extract; } catch (e) { }
+        if (!ex) { finish(noKeyAnswer(question)); return; }
+        if (ex.length > 280) ex = ex.slice(0, 279) + '…';
+        finish(plainAns(question, ex + '\n(위키백과)', [ob('위키백과에서 보기', 'https://ko.wikipedia.org/wiki/' + wt), ob('네이버 검색', 'https://search.naver.com/search.naver?query=' + encodeURIComponent(question))], 8));
+      });
+    });
+    return true;
+  }
   return false;
+}
+function noKeyAnswer(question) {
+  return plainAns(question, "이건 내가 직접 답하기 어려워서 바로 찾아볼 수 있게 해 줄게! 'Claude에서 묻기'는 claude.ai 무료 계정으로 같은 질문을 이어서 물어봐.",
+    [ob('Claude에서 묻기', 'https://claude.ai/new?q=' + encodeURIComponent(question)), ob('네이버 검색', 'https://search.naver.com/search.naver?query=' + encodeURIComponent(question))]);
 }
 
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '7.0';
+var VERSION = '7.1';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
