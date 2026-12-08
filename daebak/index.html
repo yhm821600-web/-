@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>대박이</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="대박이">
+<meta name="theme-color" content="#2E8BE6">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<style>
+:root{--top:#7FD0FF;--bot:#2E8BE6;--ink:#fff;--sub:rgba(255,255,255,.85);--card:rgba(255,255,255,.2);--dog:min(40vw,190px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;font:16px/1.45 -apple-system,"Apple SD Gothic Neo",system-ui,sans-serif;color:var(--ink);background:var(--bot);-webkit-user-select:none;user-select:none}
+#sky{position:fixed;inset:0;background:linear-gradient(var(--top),var(--bot));transition:background 1s}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#top{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 16px 0;z-index:3}
+.card{background:var(--card);border-radius:20px;padding:12px 14px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+#wx{display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;align-items:center}
+#temp{font:800 44px/1 -apple-system,system-ui;grid-row:span 2}
+#desc{font-weight:700;font-size:17px}
+#more{color:var(--sub);font-size:13px}
+#clock{grid-row:span 2;text-align:right;font:700 22px/1.1 -apple-system,system-ui}
+#clock small{display:block;font-size:12px;font-weight:400;color:var(--sub)}
+#city{border:0;background:none;color:var(--sub);font:inherit;font-size:13px;padding:6px 0 0;cursor:pointer}
+#hours{display:flex;gap:6px;overflow-x:auto;margin-top:10px;padding-bottom:2px;scrollbar-width:none}
+#hours::-webkit-scrollbar{display:none}
+.h{flex:none;width:52px;text-align:center;font-size:12px;color:var(--sub)}
+.h b{display:block;color:var(--ink);font-size:14px}
+.h i{font-style:normal;font-size:18px;display:block}
+#ground{position:fixed;left:0;right:0;bottom:0;height:calc(96px + env(safe-area-inset-bottom));background:linear-gradient(#b98b5e,#8a6340);z-index:1}
+#ground:before{content:"";position:absolute;left:0;right:0;top:0;height:10px;background:repeating-linear-gradient(-45deg,#1b1a17 0 12px,#FFC72C 12px 24px)}
+#dog{position:fixed;width:var(--dog);height:var(--dog);bottom:calc(84px + env(safe-area-inset-bottom));left:0;z-index:2;background-size:800% 900%;background-repeat:no-repeat;will-change:transform}
+#bub{position:fixed;z-index:4;max-width:min(78vw,320px);background:#fff;color:#1b1a17;border-radius:18px;padding:10px 14px;font-weight:700;font-size:15px;box-shadow:0 6px 18px rgba(0,0,0,.18);opacity:0;transform:translateY(6px);transition:opacity .25s,transform .25s;pointer-events:none}
+#bub.on{opacity:1;transform:none}
+#bub:after{content:"";position:absolute;bottom:-9px;left:var(--tx,40px);border:10px solid transparent;border-top-color:#fff;border-bottom:0}
+#bar{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:5;display:flex;gap:8px}
+#q{flex:1;min-width:0;height:50px;border-radius:25px;border:0;padding:0 18px;font-size:16px;background:rgba(255,255,255,.95);color:#1b1a17;-webkit-user-select:text;user-select:text}
+#go{width:50px;height:50px;border-radius:25px;border:0;background:#FFC72C;color:#1b1a17;font-size:22px;font-weight:800}
+#ans{position:fixed;left:12px;right:12px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:6;max-height:46vh;overflow:auto;background:#fff;color:#1b1a17;border-radius:20px;padding:14px 16px;box-shadow:0 8px 24px rgba(0,0,0,.25);display:none;-webkit-user-select:text;user-select:text}
+#ans.on{display:block}
+#ans .who{font-size:13px;color:#7a6f57;margin-bottom:4px}
+#ans .x{position:absolute;right:10px;top:8px;border:0;background:none;font-size:22px;color:#999}
+#ans .bt{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#ans .bt a,#ans .bt button{display:inline-block;padding:9px 14px;border-radius:14px;background:#FFC72C;color:#1b1a17;font-weight:700;text-decoration:none;border:0;font-size:15px}
+#tip{position:fixed;left:12px;right:12px;top:40%;z-index:7;background:#fff;color:#1b1a17;border-radius:20px;padding:16px 18px;box-shadow:0 10px 30px rgba(0,0,0,.3);display:none;font-size:15px}
+#tip.on{display:block}
+#tip b{font-size:17px}
+#tip button{margin-top:10px;width:100%;height:44px;border:0;border-radius:14px;background:#FFC72C;font-weight:800;font-size:16px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head><body>
+<div id="sky"></div>
+<canvas id="fx"></canvas>
+<div id="top"><div class="card">
+  <div id="wx"><div id="temp">--°</div><div id="desc">날씨 확인 중</div><div id="clock">--:--<small></small></div><div id="more"></div></div>
+  <button id="city" type="button">📍 위치 확인 중</button>
+  <div id="hours"></div>
+</div></div>
+<div id="ground"></div>
+<div id="dog" role="img" aria-label="안전모 쓴 강아지 대박이"></div>
+<div id="bub"></div>
+<div id="ans"><button class="x" type="button" aria-label="닫기">×</button><div class="who">대박이</div><div id="atext"></div><div class="bt" id="abt"></div></div>
+<form id="bar" autocomplete="off"><input id="q" placeholder="대박이에게 물어보기 (예: 네이버지도, 3*45)" enterkeyhint="send"><button id="go" type="submit" aria-label="보내기">↑</button></form>
+<div id="tip"><b>홈 화면에 대박이 놓기</b><br>아래쪽 <b>공유 버튼(□↑)</b> → <b>홈 화면에 추가</b> → <b>추가</b>를 누르면 앱처럼 열려요.<button type="button" id="tipok">알겠어요</button></div>
+<script>
+{
+const VER = '1.0';
+const $ = id => document.getElementById(id);
+const LS = { get(k, d) { try { const v = localStorage.getItem('db_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+             set(k, v) { try { localStorage.setItem('db_' + k, JSON.stringify(v)); } catch (e) { } } };
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+// ---------- 날씨 ----------
+const BG = { clear: ['#7FD0FF', '#2E8BE6'], hot: ['#FFC26B', '#FF7A45'], cloud: ['#A7B6C2', '#66798A'], fog: ['#C3CCD3', '#86959F'],
+  rain: ['#6874C9', '#3A4656'], storm: ['#4E5D6B', '#1F2A33'], snow: ['#EAF4FF', '#A9D2F5'], cold: ['#9FDCFA', '#4AB3E8'], night: ['#2D3A8C', '#0E1636'] };
+const DESC = c => c >= 95 ? '천둥번개' : c >= 85 ? '눈' : c >= 80 ? '소나기' : c >= 71 ? '눈' : c >= 61 ? '비' : c >= 51 ? '이슬비' : c >= 45 ? '안개' : c === 3 ? '흐림' : c >= 1 ? '구름 조금' : '맑음';
+const ICON = (c, d) => c >= 95 ? '⛈️' : (c >= 71 && c <= 77) || c === 85 || c === 86 ? '❄️' : c >= 51 ? '🌧️' : c >= 45 ? '🌫️' : c === 3 ? '☁️' : c >= 1 ? (d ? '⛅' : '☁️') : (d ? '☀️' : '🌙');
+function effCode(c) { let k = c.weather_code; if (c.snowfall > 0) k = Math.max(k, 71); else if ((c.precipitation > 0 || c.rain > 0 || c.showers > 0) && k < 51) k = 61; return k; }
+function kindOf(c) { const k = effCode(c), t = c.temperature_2m, day = c.is_day === 1;
+  return k >= 95 ? 'storm' : (k >= 51 && k <= 67) || (k >= 80 && k <= 82) ? 'rain' : (k >= 71 && k <= 77) || k === 85 || k === 86 ? 'snow'
+    : k === 45 || k === 48 ? 'fog' : t <= 3 ? 'cold' : k === 3 ? 'cloud' : !day ? 'night' : t >= 28 ? 'hot' : 'clear'; }
+let kind = LS.get('kind', 'clear'), W = null, place = LS.get('place', { lat: 34.7604, lon: 127.6622, name: '여수', fixed: false });
+
+function applyKind() {
+  const [a, b] = BG[kind]; const r = document.documentElement.style;
+  r.setProperty('--top', a); r.setProperty('--bot', b);
+  const snow = kind === 'snow';
+  r.setProperty('--ink', snow ? '#1F3550' : '#fff'); r.setProperty('--sub', snow ? 'rgba(31,53,80,.75)' : 'rgba(255,255,255,.85)');
+  r.setProperty('--card', snow ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.2)');
+  document.querySelector('meta[name=theme-color]').content = b;
+  const v = kind === 'rain' || kind === 'storm' ? 'rain' : kind === 'hot' ? 'hot' : kind === 'cold' || kind === 'snow' ? 'cold' : 'plain';
+  dog.style.backgroundImage = 'url(dog-' + v + '.webp)';
+}
+async function locate() {
+  if (place.fixed || !navigator.geolocation) return;
+  const pos = await new Promise(r => navigator.geolocation.getCurrentPosition(p => r(p), () => r(null), { timeout: 8000, maximumAge: 600000 }));
+  if (!pos) return;
+  const lat = pos.coords.latitude, lon = pos.coords.longitude; let name = place.name;
+  try { const j = await (await fetch('https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=ko&lat=' + lat + '&lon=' + lon)).json();
+        const a = j.address || {}; name = a.city || a.county || a.town || a.village || a.state || name; } catch (e) { }
+  place = { lat, lon, name, fixed: false }; LS.set('place', place);
+}
+async function weather() {
+  try {
+    const u = 'https://api.open-meteo.com/v1/forecast?latitude=' + place.lat + '&longitude=' + place.lon +
+      '&current=temperature_2m,weather_code,is_day,precipitation,rain,showers,snowfall&hourly=temperature_2m,weather_code,precipitation_probability,is_day' +
+      '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=2&timezone=Asia%2FSeoul';
+    W = await (await fetch(u)).json(); LS.set('W', W);
+  } catch (e) { W = W || LS.get('W', null); }
+  if (!W || !W.current) return;
+  const c = W.current, k = effCode(c);
+  kind = kindOf(c); LS.set('kind', kind); applyKind();
+  $('temp').textContent = Math.round(c.temperature_2m) + '°';
+  $('desc').textContent = ICON(k, c.is_day === 1) + ' ' + DESC(k);
+  const d = W.daily; $('more').textContent = d ? '최고 ' + Math.round(d.temperature_2m_max[0]) + '° 최저 ' + Math.round(d.temperature_2m_min[0]) + '° · 비 ' + (d.precipitation_probability_max[0] ?? 0) + '%' : '';
+  $('city').textContent = '📍 ' + place.name + (place.fixed ? ' (고정)' : '') + ' · 바꾸기';
+  const now = Date.now(), H = W.hourly; let html = '';
+  for (let i = 0, n = 0; i < H.time.length && n < 12; i++) {
+    const t = new Date(H.time[i] + ':00+09:00'); if (t.getTime() < now - 3600e3) continue;
+    const hh = t.getHours();
+    html += '<div class="h">' + (n === 0 ? '지금' : (hh < 12 ? '오전 ' : '오후 ') + (hh % 12 || 12) + '시') + '<i>' + ICON(H.weather_code[i], H.is_day[i] === 1) + '</i><b>' + Math.round(H.temperature_2m[i]) + '°</b>' + (H.precipitation_probability[i] ?? 0) + '%</div>';
+    n++;
+  }
+  $('hours').innerHTML = html;
+}
+async function refresh() { await locate(); await weather(); }
+$('city').addEventListener('click', () => {
+  showAns('지역을 바꿀까요?', [['지금 있는 곳 (자동)', async () => { place.fixed = false; LS.set('place', place); closeAns(); await refresh(); say('지금 있는 곳 날씨로 바꿨어요!'); }]],
+    '아래 칸에 <b>지역 이름</b>(예: 울진)을 적고 ↑를 누르면 그 지역으로 고정돼요.');
+  cityMode = true; $('q').placeholder = '지역 이름 (예: 울진)'; $('q').focus();
+});
+let cityMode = false;
+async function setCity(q) {
+  try { const j = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=ko&name=' + encodeURIComponent(q))).json();
+    if (j.results && j.results.length) { const r = j.results[0]; place = { lat: r.latitude, lon: r.longitude, name: r.name, fixed: true }; LS.set('place', place); await weather(); closeAns(); say(r.name + ' 날씨로 바꿨어요!'); return; }
+  } catch (e) { }
+  showAns('"' + q + '" 지역을 못 찾았어요. 다른 이름으로 적어 주세요.');
+}
+
+// ---------- 하늘 효과 ----------
+const cv = $('fx'), cx = cv.getContext('2d'); let drops = [];
+function sizeFx() { const r = devicePixelRatio || 1; cv.width = innerWidth * r; cv.height = innerHeight * r; cx.setTransform(r, 0, 0, r, 0, 0); drops = Array.from({ length: 90 }, () => ({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, s: .6 + Math.random() * .8 })); }
+addEventListener('resize', sizeFx); sizeFx();
+let flash = 0;
+function drawFx(t, dt) {
+  const w = innerWidth, h = innerHeight; cx.clearRect(0, 0, w, h);
+  if (kind === 'clear' || kind === 'hot') {
+    const x = w - 70, y = h * .3, r = kind === 'hot' ? 34 : 28;
+    cx.fillStyle = 'rgba(255,214,80,.95)'; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill();
+    cx.strokeStyle = 'rgba(255,214,80,.8)'; cx.lineWidth = 4; cx.lineCap = 'round';
+    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + t / 4000; cx.beginPath(); cx.moveTo(x + Math.cos(a) * (r + 8), y + Math.sin(a) * (r + 8)); cx.lineTo(x + Math.cos(a) * (r + 18), y + Math.sin(a) * (r + 18)); cx.stroke(); }
+  }
+  if (kind === 'night') {
+    cx.fillStyle = '#FFF3C4'; cx.beginPath(); cx.arc(w - 70, h * .3, 26, 0, 7); cx.fill();
+    cx.fillStyle = BG.night[0]; cx.beginPath(); cx.arc(w - 58, h * .3 - 8, 22, 0, 7); cx.fill();
+    cx.fillStyle = 'rgba(255,255,255,.8)'; drops.slice(0, 40).forEach((d, i) => { if ((t / 600 + i) % 5 > .6) cx.fillRect(d.x, d.y * .6, 2, 2); });
+  }
+  if (kind === 'cloud' || kind === 'fog' || kind === 'rain' || kind === 'storm') {
+    cx.fillStyle = kind === 'storm' ? 'rgba(80,90,100,.8)' : 'rgba(255,255,255,.75)';
+    for (let i = 0; i < 3; i++) { const x = ((t / 90 + i * w / 3) % (w + 200)) - 100, y = h * (.27 + i * .06);
+      cx.beginPath(); cx.arc(x, y, 26, 0, 7); cx.arc(x + 30, y - 12, 32, 0, 7); cx.arc(x + 64, y, 24, 0, 7); cx.fill(); }
+  }
+  if (kind === 'rain' || kind === 'storm') {
+    cx.strokeStyle = 'rgba(200,220,255,.7)'; cx.lineWidth = 1.6;
+    drops.forEach(d => { d.y += 600 * d.s * dt; d.x -= 80 * dt; if (d.y > h) { d.y = -20; d.x = Math.random() * w; } if (d.x < 0) d.x = w;
+      cx.beginPath(); cx.moveTo(d.x, d.y); cx.lineTo(d.x - 4, d.y + 14 * d.s); cx.stroke(); });
+    if (kind === 'storm') { if (Math.random() < .004) flash = 1; if (flash > 0) { cx.fillStyle = 'rgba(255,255,255,' + flash * .6 + ')'; cx.fillRect(0, 0, w, h); flash -= dt * 3; } }
+  }
+  if (kind === 'snow' || kind === 'cold') {
+    cx.fillStyle = 'rgba(255,255,255,.9)';
+    drops.forEach((d, i) => { if (kind === 'cold' && i % 3) return; d.y += 50 * d.s * dt; d.x += Math.sin(t / 900 + i) * 20 * dt; if (d.y > h) { d.y = -5; d.x = Math.random() * w; }
+      cx.beginPath(); cx.arc(d.x, d.y, 2.5 * d.s, 0, 7); cx.fill(); });
+  }
+  if (kind === 'fog') { cx.fillStyle = 'rgba(230,235,240,.35)'; cx.fillRect(0, h * .45, w, h * .55); }
+}
+
+// ---------- 대박이 움직임 ----------
+const dog = $('dog');
+const ROW = { walk: 0, idle: 1, dig: 2, hammer: 3, survey: 4, inspect: 5, barrow: 6, radio: 7, sleep: 8 };
+const ACTS = ['dig', 'hammer', 'survey', 'inspect', 'barrow', 'radio'];
+const ACT_NAME = { dig: '삽질', hammer: '망치질', survey: '측량', inspect: '안전점검', barrow: '흙 나르기', radio: '무전' };
+const ACT_SAY = { dig: ['삽질 시작! 땅 파는 건 내가 최고!', '영차영차~ 터파기 중이에요'], hammer: ['뚝딱뚝딱! 튼튼하게 박는 중', '망치질 중이에요. 손 조심!'],
+  survey: ['측량 중! 수평 OK~', '레벨 확인 중이에요'], inspect: ['안전점검 중! 체크 체크 ✔', '오늘 점검표 꼼꼼하게!'],
+  barrow: ['흙 나르는 중~ 영차!', '외발수레 운전 중이에요'], radio: ['무전 중! 오버~', '현장 연락 중이에요. 오버!'] };
+let x = innerWidth * .5, dir = -1, mode = 'idle', modeT = 0, nextMode = 3, act = 'dig', frame = 0, ft = 0, jump = 0, workIdx = Math.floor(Math.random() * 6), lastWork = 0;
+function dogSize() { return dog.offsetWidth || 150; }
+function night() { const h = new Date().getHours(); return h >= 22 || h < 6; }
+function setMode(m) { mode = m; modeT = 0; frame = 0;
+  if (m === 'walk') { nextMode = 4 + Math.random() * 5; dir = Math.random() < .5 ? -1 : 1; }
+  else if (m === 'work') { act = ACTS[workIdx++ % ACTS.length]; nextMode = 30; if (Math.random() < .7) say(pick(ACT_SAY[act])); }
+  else if (m === 'idle') nextMode = 3 + Math.random() * 4;
+  else nextMode = 60;
+}
+function step(dt) {
+  modeT += dt;
+  if (night()) { if (mode !== 'sleep') setMode('sleep'); }
+  else if (mode === 'sleep') setMode('idle');
+  if (mode !== 'sleep' && modeT > nextMode) {
+    if (mode === 'walk') setMode(Math.random() < .65 ? 'work' : 'idle');
+    else setMode('walk');
+  }
+  const s = dogSize(), maxX = innerWidth - s;
+  if (mode === 'walk') { x += dir * 60 * dt; if (x < 0) { x = 0; dir = 1; } if (x > maxX) { x = maxX; dir = -1; } }
+  x = Math.max(0, Math.min(maxX, x));
+  const row = mode === 'walk' ? 'walk' : mode === 'work' ? act : mode === 'sleep' ? 'sleep' : 'idle';
+  const fps = mode === 'walk' ? 13 : mode === 'work' ? 7 : mode === 'sleep' ? 1.5 : 4;
+  ft += dt * fps; frame = Math.floor(ft) % 8;
+  if (jump > 0) jump = Math.max(0, jump - dt * 2.2);
+  const jy = jump > 0 ? -Math.sin((1 - jump) * Math.PI) * 60 : 0;
+  dog.style.backgroundPosition = (frame / 7 * 100) + '% ' + (ROW[row] / 8 * 100) + '%';
+  dog.style.transform = 'translate(' + x + 'px,' + jy + 'px) scaleX(' + (mode === 'walk' ? -dir : 1) + ')';
+  placeBub();
+}
+dog.addEventListener('click', () => {
+  if (mode === 'sleep') { say(pick(['으음… 자는 중이에요 💤', '쿨쿨… 내일 봐요'])); return; }
+  jump = 1; say(pick(['멍! 불렀어요? 🐶', '대박이 출동! ⛑️', '오늘도 안전 제일!', '쓰담쓰담 좋아요~', '간식 주는 거예요?', '같이 현장 돌아요!']));
+});
+
+// ---------- 말풍선 ----------
+const bub = $('bub'); let bubT = 0;
+function say(t, sec) { bub.textContent = t; bub.classList.add('on'); bubT = sec || Math.min(9, 3 + t.length / 8); placeBub(); }
+function placeBub() {
+  if (!bub.classList.contains('on')) return;
+  const s = dogSize(), bw = bub.offsetWidth, gy = innerHeight - dog.getBoundingClientRect().top;
+  let bx = x + s / 2 - bw / 2; bx = Math.max(10, Math.min(innerWidth - bw - 10, bx));
+  bub.style.left = bx + 'px'; bub.style.bottom = (gy + 4) + 'px';
+  bub.style.setProperty('--tx', Math.max(14, Math.min(bw - 34, x + s / 2 - bx - 10)) + 'px');
+}
+function line(now) {
+  const h = now.getHours(), hm = h * 100 + now.getMinutes();
+  if (hm >= 1120 && hm < 1230) return pick(['곧 점심시간! 오늘은 뭐 먹지? 🍚', '점심 맛있게 드세요! 국밥 어때요?', '배꼽시계 울려요~ 밥 먹으러 가요!']);
+  if (hm >= 1630 && hm < 1800) return pick(['퇴근 준비! 공구 정리하고 가요 🧰', '오늘도 무사히! 퇴근길 조심해요', '퇴근 시간 다가와요~ 조금만 힘내요!']);
+  if (h < 9) return pick(['좋은 아침! 오늘도 안전 제일! ⛑️', 'TBM 잊지 말아요! 좋은 아침~', '굿모닝! 안전모 턱끈 꽉!']);
+  if (kind === 'rain' || kind === 'storm') return pick(['비 와요! 미끄럼 조심하세요 ☔', '우산 챙겼어요? 발판 미끄러워요', kind === 'storm' ? '천둥번개! 고소작업은 쉬어요' : '비 오는 날엔 전기 작업 조심!']);
+  if (kind === 'snow') return '눈 와요! 결빙 구간 조심하세요 ❄️';
+  if (kind === 'cold') return pick(['추워요! 따뜻하게 입어요 🧣', '한파 조심! 손 시리면 쉬어 가요']);
+  if (kind === 'hot') return pick(['더워요! 물 자주 마셔요 💧', '폭염 조심! 그늘에서 쉬어 가요']);
+  return pick(['오늘도 무재해! 화이팅 💪', '안전은 습관이에요 ⛑️', '잠깐 스트레칭 어때요?', '물 한 잔 마시고 해요~', '대박 나는 하루 되세요!', '정리정돈이 안전의 시작!',
+    '왜 삽은 늘 바쁠까요? 할 일이 산더미라서요 😆', '안전모는 내 머리의 집이에요!', '수고 많아요. 잠깐 숨 돌려요 ☕', '오늘도 아무 일 없이 퇴근하기!']);
+}
+let nextChat = 4, lastMin = -1;
+function clockTick() {
+  const n = new Date(), h = n.getHours(), m = n.getMinutes();
+  $('clock').innerHTML = (h < 12 ? '오전 ' : '오후 ') + (h % 12 || 12) + ':' + String(m).padStart(2, '0') + '<small>' + (n.getMonth() + 1) + '월 ' + n.getDate() + '일 ' + '일월화수목금토'[n.getDay()] + '요일</small>';
+  if (m !== lastMin) {
+    if (lastMin >= 0) {
+      if (m === 0 && h >= 7 && h <= 22) say(((h % 12) || 12) + '시예요! ' + (h === 12 ? '점심 맛있게!' : h === 18 ? '오늘도 수고했어요!' : '물 한 잔 어때요?'));
+      if (h === 11 && m === 30) say(pick(['점심시간이에요! 오늘은 든든하게 🍚', '11시 반! 점심 먹으러 가요~']), 10);
+      if (h === 16 && m === 40) say(pick(['4시 40분! 슬슬 퇴근 준비해요 🧰', '퇴근 준비! 오늘도 무사고 👏']), 10);
+      if (m % 15 === 0) refresh();
+    }
+    lastMin = m;
+  }
+}
+
+// ---------- 물어보기 ----------
+const SITES = [
+  [/네이버\s*지도|지도/, '네이버 지도', 'https://map.naver.com/'], [/네이버\s*메일/, '네이버 메일', 'https://mail.naver.com/'], [/다음\s*메일/, '다음 메일', 'https://mail.daum.net/'],
+  [/지메일|구글\s*메일|gmail/i, '구글 메일', 'https://mail.google.com/'], [/유튜브|youtube/i, '유튜브', 'https://m.youtube.com/'], [/네이버\s*날씨/, '네이버 날씨', 'https://m.weather.naver.com/'],
+  [/뉴스/, '네이버 뉴스', 'https://m.news.naver.com/'], [/쿠팡/, '쿠팡', 'https://m.coupang.com/'], [/번역|파파고/, '파파고', 'https://papago.naver.com/'],
+  [/안전보건공단|kosha/i, '안전보건공단', 'https://www.kosha.or.kr/'], [/기상청/, '기상청', 'https://www.weather.go.kr/'], [/구글/, '구글', 'https://www.google.com/'], [/네이버/, '네이버', 'https://m.naver.com/']
+];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function showAns(text, btns, html) {
+  $('atext').innerHTML = esc(text) + (html ? '<div style="margin-top:6px">' + html + '</div>' : '');
+  const b = $('abt'); b.innerHTML = '';
+  (btns || []).forEach(([label, act]) => { let e;
+    if (typeof act === 'string') { e = document.createElement('a'); e.href = act; e.target = '_blank'; e.rel = 'noopener'; }
+    else { e = document.createElement('button'); e.type = 'button'; e.addEventListener('click', act); }
+    e.textContent = label; b.appendChild(e); });
+  $('ans').classList.add('on');
+}
+function closeAns() { $('ans').classList.remove('on'); cityMode = false; $('q').placeholder = '대박이에게 물어보기 (예: 네이버지도, 3*45)'; }
+document.querySelector('#ans .x').addEventListener('click', closeAns);
+const naver = q => 'https://m.search.naver.com/search.naver?query=' + encodeURIComponent(q);
+async function ask(q) {
+  q = q.trim(); if (!q) return;
+  if (cityMode) { await setCity(q); return; }
+  const t = q.replace(/\s*(열어\s*줘|열어|켜\s*줘|보여\s*줘|가자|접속|들어가)\s*$/, '');
+  const ex = q.replace(/[x×]/g, '*').replace(/÷/g, '/').replace(/[=?]|은|는|얼마|이야|야|계산/g, '').trim();
+  if (/^[\d\s.+\-*/()%^]+$/.test(ex) && /\d/.test(ex) && /[+\-*/%^]/.test(ex)) {
+    try { const v = Function('"use strict";return (' + ex.replace(/\^/g, '**') + ')')(); if (isFinite(v)) { showAns(q + ' = ' + (Math.round(v * 1e8) / 1e8).toLocaleString('ko-KR')); say('계산 끝! 멍!'); return; } } catch (e) { }
+  }
+  if (/몇\s*시|시간|오늘\s*며칠|날짜|무슨\s*요일/.test(q)) { const n = new Date(); showAns(n.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }) + ' ' + n.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })); return; }
+  if (/날씨/.test(q) && !/네이버/.test(q)) {
+    const c = W && W.current; if (c) { const k = effCode(c), d = W.daily;
+      showAns(place.name + ' 지금 ' + DESC(k) + ', ' + Math.round(c.temperature_2m) + '°예요. 오늘 최고 ' + Math.round(d.temperature_2m_max[0]) + '°, 최저 ' + Math.round(d.temperature_2m_min[0]) + '°, 비 올 확률 ' + (d.precipitation_probability_max[0] ?? 0) + '%.', [['네이버 날씨', naver(place.name + ' 날씨')]]); return; }
+  }
+  if (/환율|달러|엔화|유로/.test(q)) {
+    try { const j = await (await fetch('https://open.er-api.com/v6/latest/USD')).json(); const krw = j.rates.KRW;
+      showAns('1달러 = ' + Math.round(krw).toLocaleString() + '원, 100엔 = ' + Math.round(krw / j.rates.JPY * 100).toLocaleString() + '원, 1유로 = ' + Math.round(krw / j.rates.EUR).toLocaleString() + '원', [['네이버 환율', naver('환율')]]); return; } catch (e) { }
+  }
+  for (const [re, name, url] of SITES) if (re.test(t) && t.replace(re, '').trim().length < 3) { showAns(name + ' 열어 드릴게요!', [[name + ' 열기', url]]); location.href = url; return; }
+  const m = q.match(/^(.+?)\s*(이|가)?\s*(뭐야|뭐예요|뭐에요|뜻|란|이란)\??$/);
+  if (m) {
+    try { const j = await (await fetch('https://ko.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(m[1].trim()))).json();
+      if (j.extract) { showAns(j.extract.slice(0, 300) + (j.extract.length > 300 ? '…' : ''), [['네이버에서 더 보기', naver(m[1])], ['위키백과', j.content_urls ? j.content_urls.mobile.page : naver(m[1])]]); return; } } catch (e) { }
+  }
+  const s = q.replace(/\s*(검색\s*해\s*줘|검색|찾아\s*줘|알려\s*줘)\s*$/, '');
+  showAns('"' + s + '" 네이버에서 찾아볼게요!', [['네이버 검색', naver(s)], ['구글 검색', 'https://www.google.com/search?q=' + encodeURIComponent(s)]]);
+}
+$('bar').addEventListener('submit', e => { e.preventDefault(); const v = $('q').value; $('q').value = ''; $('q').blur(); ask(v); });
+
+// ---------- 설치 안내 · 업데이트 ----------
+const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+if (!standalone && /iPhone|iPad/.test(navigator.userAgent) && !LS.get('tipDone', false)) setTimeout(() => $('tip').classList.add('on'), 1500);
+$('tipok').addEventListener('click', () => { $('tip').classList.remove('on'); LS.set('tipDone', true); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); say(line(new Date())); } });
+
+// ---------- 시작 ----------
+applyKind(); setMode('idle');
+const cachedW = LS.get('W', null); if (cachedW) { W = cachedW; }
+refresh();
+let last = performance.now();
+function loop(t) {
+  const dt = Math.min(.1, (t - last) / 1000); last = t;
+  step(dt); drawFx(t, dt);
+  if (bubT > 0) { bubT -= dt; if (bubT <= 0) bub.classList.remove('on'); }
+  nextChat -= dt; if (nextChat <= 0) { nextChat = 70 + Math.random() * 80; if (mode !== 'sleep') say(line(new Date())); }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+clockTick(); setInterval(clockTick, 1000);
+setTimeout(() => say(night() ? '쿨쿨… 대박이는 자는 중이에요 💤' : pick(['안녕하세요! 대박이예요 ⛑️', '대박이 출근 완료! 오늘도 안전 제일!'])), 900);
+}
+</script>
+</body></html>
