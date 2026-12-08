@@ -1,4 +1,4 @@
-7.6
-win a5b1f5071cc08184c51555a2fd10e7faef0c39c6c7a298c76bb6861e2588b724
-mac bf4b1a06355d7b91f4ec88b070a842e7292436f7183f40140d7025b2fadbfd84
-note 대박이 현장 작업 모션: 삽질·망치질·측량·안전점검·손수레·무전!
+7.7
+win 1917aefdd877f1292a02b938ca26c83f591ce39994544dd52962b6e42efd8066
+mac 6aea3e63b9c12ce25d18052ee7de2b906ea7984b82c2673bf4de5b0dbe16c0d3
+note 다니는 곳 선택: 오른쪽·왼쪽 벽 / 바닥 / 천장, 절반만 다니기

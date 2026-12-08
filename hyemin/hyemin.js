@@ -614,7 +614,7 @@ function noKeyAnswer(question) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '7.6';
+var VERSION = '7.7';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -732,7 +732,7 @@ function pick(a) {
 var vf = $.NSScreen.mainScreen.visibleFrame;
 var x = 0, yd = 60, targetY = vf.size.height * 0.45, swayT = 0, petLocalY = 0, bubbleRight = false, dragArm = null, dragging = false;
 if (cfg.posy > 0) { yd = cfg.posy; if (cfg.fixed) targetY = yd; }
-var dir = Math.random() < 0.5 ? -1 : 1, pause = 1.2, jumpY = 0, jumpV = 0, notice = 0, walkT = 0, lean = 0;
+var targetX = -1, dirX = -1, dir = Math.random() < 0.5 ? -1 : 1, pause = 1.2, jumpY = 0, jumpV = 0, notice = 0, walkT = 0, lean = 0;
 var sleepA = 0, menuOpen = false, bootAt = Date.now(), bubbleErr = 0, layerErr = 0;
 var ignoring = true, winTopD = 0, bodyC = { x: -999, y: -999, rx: 1, ry: 1 };
 var walking = false, wasNear = false, hidden = false, onTop = true, lastClick = 0, prevButtons = 0, pressOver = false;
@@ -812,6 +812,11 @@ ObjC.registerSubclass({
     'outPink:': { types: ['void', ['id']], implementation: function () { setOutfit('pink'); } },
     'outHood:': { types: ['void', ['id']], implementation: function () { setOutfit('hood'); } },
     'outDaily:': { types: ['void', ['id']], implementation: function () { setOutfit('daily'); } },
+    'sideRight:': { types: ['void', ['id']], implementation: function () { setSide('right'); } },
+    'sideLeft:': { types: ['void', ['id']], implementation: function () { setSide('left'); } },
+    'sideBottom:': { types: ['void', ['id']], implementation: function () { setSide('bottom'); } },
+    'sideTop:': { types: ['void', ['id']], implementation: function () { setSide('top'); } },
+    'sideHalf:': { types: ['void', ['id']], implementation: function () { cfg.half = cfg.half === false; saveCfg(); syncMenu(); sayText(cfg.half ? '절반만 다닐게!' : '끝에서 끝까지 다닐게!'); } },
     'digNow:': { types: ['void', ['id']], implementation: function () { forceWork('dig'); } },
     'workAny:': { types: ['void', ['id']], implementation: function () { forceWork('any'); } },
     'workHammer:': { types: ['void', ['id']], implementation: function () { forceWork('hammer'); } },
@@ -856,6 +861,11 @@ var workMenu = $.NSMenu.alloc.initWithTitle('작업 시키기'), miWork = item('
 workMenu.addItem(item('아무거나', 'workAny:'));
 [['dig', '삽질', 'digNow:'], ['hammer', '망치질', 'workHammer:'], ['survey', '측량', 'workSurvey:'], ['inspect', '안전점검', 'workInspect:'], ['barrow', '손수레', 'workBarrow:'], ['radio', '무전', 'workRadio:']].forEach(function (w) { workMenu.addItem(item(w[1], w[2])); });
 miWork.setSubmenu(workMenu); petMenu.addItem(miWork);
+var sideMenu = $.NSMenu.alloc.initWithTitle('다니는 곳'), miSideItem = item('다니는 곳', null), miSides = [];
+[['right', '오른쪽 벽', 'sideRight:'], ['left', '왼쪽 벽', 'sideLeft:'], ['bottom', '바닥 (아래쪽)', 'sideBottom:'], ['top', '천장 (위쪽)', 'sideTop:']].forEach(function (d) { var mi = item(d[1], d[2]); miSides.push([d[0], mi]); sideMenu.addItem(mi); });
+sideMenu.addItem($.NSMenuItem.separatorItem);
+var miHalf = item('절반만 다니기 (벽은 아래 절반, 바닥·천장은 오른쪽 절반)', 'sideHalf:'); sideMenu.addItem(miHalf);
+miSideItem.setSubmenu(sideMenu); petMenu.addItem(miSideItem);
 charMenu.addItem(miDog); charMenu.addItem(miGecko); charMenu.addItem($.NSMenuItem.separatorItem);
 var OUTFITS = [['safety', '안전모·형광조끼', 'outSafety:'], ['pink', '분홍 털옷', 'outPink:'], ['hood', '파란 후드티', 'outHood:'], ['daily', '매일 바꿔 입기', 'outDaily:']], miOutfits = [];
 OUTFITS.forEach(function (o) { var mi = item('대박이 옷: ' + o[1], o[2]); miOutfits.push([o[0], mi]); charMenu.addItem(mi); }); miCharItem.setSubmenu(charMenu); petMenu.addItem(miCharItem);
@@ -956,6 +966,7 @@ function buildProjectMenu() {
 }
 function syncMenu() {
   if (typeof miHk1 !== 'undefined' && miHk1) { var hk = cfg.hotkey || 'ctrl2'; miHk1.setState(hk === 'ctrl2' ? 1 : 0); miHk2.setState(hk === 'opt2' ? 1 : 0); miHk3.setState(hk === 'combo' ? 1 : 0); miHotkey.setTitle('검색창 단축키 · ' + hotkeyName()); miAskItem.setTitle('혜민에게 물어보기…  (' + hotkeyName() + ')'); }
+  if (typeof miSides !== 'undefined') { miSides.forEach(function (m) { m[1].setState((cfg.side || 'right') === m[0] && !cfg.fixed ? 1 : 0); }); miHalf.setState(cfg.half !== false ? 1 : 0); }
   if (typeof miOutfits !== 'undefined') miOutfits.forEach(function (m) { m[1].setState((cfg.outfit || 'safety') === m[0] ? 1 : 0); });
   if (typeof miDog !== 'undefined' && miDog) { miDog.setState(cfg.character !== 'gecko' ? 1 : 0); miGecko.setState(cfg.character === 'gecko' ? 1 : 0); }
   if (typeof miFixed !== 'undefined' && miFixed) { miFixed.setState(cfg.fixed ? 1 : 0); miRoam.setState(cfg.fixed ? 0 : 1); }
@@ -1582,10 +1593,15 @@ function drawPet(px, py, blink, talking, sleeping) {
   var ox = petLocalX + lean + offX + shake, oy = petLocalY - jumpY - hop;
   if (walking) oy += Math.sin(walkT * 18) * 0.8 * k;
   if (cfg.character !== 'gecko') {
-    var digging = !!(prank && WORK[prank]) && digP >= 0, fr = px > 1.2, climb = !cfg.fixed && !dragging && !digging, wallRight = x + PW / 2 > vf.origin.x + vf.size.width / 2;
+    var digging = !!(prank && WORK[prank]) && digP >= 0, fr = px > 1.2, sd = cfg.side || 'right', vside = sd !== 'bottom' && sd !== 'top';
+    var climb = !cfg.fixed && !dragging && !digging && vside, wallRight = vside && !cfg.fixed ? sd !== 'left' : x + PW / 2 > vf.origin.x + vf.size.width / 2;
+    var hang = !cfg.fixed && !dragging && !digging && sd === 'top';
+    if (!cfg.fixed && !vside && walking) fr = sd === 'top' ? dirX < 0 : dirX > 0;
+    if (hang) { save(); xf(ox + 50 * k, oy + 50 * k, 1, 1, 180); xf(-(ox + 50 * k), -(oy + 50 * k), 1, 1, 0); }
     bodyC = climb ? { x: ox + 50 * k, y: oy + 48 * k, rx: 46 * k, ry: 52 * k } : { x: ox + 50 * k, y: oy + 50 * k, rx: 42 * k, ry: 50 * k };
     dogOutfit = curOutfit();
     drawDog(ox, oy, k, { walking: walking, walkT: walkT, swayT: swayT, stretch: jumpV > 0, blink: blink, px: px, py: py, talking: talking, sleeping: sleeping, tongue: tongue, wink: wink, spin: spin, facingRight: climb ? false : fr, mood: dogMood(), climb: climb, wallRight: wallRight, wx: wxNow, dig: digging ? digP : -1, digN: digN, act: digging ? prank : 'dig' });
+    if (hang) restore();
     return { ox: ox, oy: oy, k: k };
   }
   bodyC = { x: ox + 50 * k, y: oy + 46 * k, rx: 23 * k, ry: 37 * k };
@@ -1729,12 +1745,26 @@ function mouseUpAt(e) {
   if (!dragArm) return;
   var wasDrag = dragging; dragArm = null; dragging = false; lastClick = Date.now();
   if (wasDrag) {
-    targetY = yd; pause = 2.5; cfg.posx = x; cfg.posy = yd; saveCfg();
+    targetY = yd; pause = 2.5; targetX = -1;
+    var rgt = vf.origin.x + vf.size.width, dl = x - vf.origin.x, dr = rgt - (x + PW), dt0 = yd, db = vf.size.height - (yd + PH), mn = Math.min(dl, dr, dt0, db);
+    cfg.side = mn === dr ? 'right' : mn === dl ? 'left' : mn === db ? 'bottom' : 'top';
+    cfg.posx = x; cfg.posy = yd; saveCfg(); syncMenu();
     sayText(pick(['여기 좋다!', '새 자리 마음에 들어~', '여기서부터 다시 돌아다닐게!']) + ' (여기 두려면 우클릭 → 위치 고정)');
   } else showInput();
 }
 function petCall() { return cfg.character === 'gecko' ? '혜민이' : '대박이'; }
 function petName() { return cfg.character === 'gecko' ? '혜민' : '대박'; }
+function setSide(sd) {
+  cfg.side = sd; if (cfg.fixed) cfg.fixed = false;
+  var rgt = vf.origin.x + vf.size.width, minX = vf.origin.x + 2, maxX = rgt - PW - 2, minY = 6, maxY = vf.size.height - PH - 4, half = cfg.half !== false;
+  if (sd === 'right') { x = maxX; yd = targetY = vf.size.height * (half ? 0.75 : 0.5); }
+  else if (sd === 'left') { x = minX; yd = targetY = vf.size.height * (half ? 0.75 : 0.5); }
+  else if (sd === 'bottom') { yd = targetY = maxY; x = maxX - 60; targetX = -1; }
+  else { yd = targetY = minY; x = maxX - 60; targetX = -1; }
+  if (prank) endPrank();
+  cfg.posx = x; cfg.posy = yd; saveCfg(); syncMenu();
+  sayText(sd === 'right' ? '오른쪽 벽 탈게!' : sd === 'left' ? '왼쪽 벽으로 이사!' : sd === 'bottom' ? '바닥에서 산책할게~' : '천장에 매달려 볼게! 으앗');
+}
 function setOutfit(o) {
   cfg.outfit = o; saveCfg(); syncMenu();
   if (cfg.character === 'gecko') setChar('dog');
@@ -2085,20 +2115,33 @@ function tick() {
   var talking = speaking || cur !== null;
 
   walking = false;
-  var minY = 6, maxY = vf.size.height - PH - 4;
+  var minY = 6, maxY = vf.size.height - PH - 4, minX = vf.origin.x + 2, maxX = right - PW - 2;
+  var side = cfg.side || 'right', half = cfg.half !== false, roam = !cfg.fixed && !dragging, vert = side !== 'bottom' && side !== 'top';
+  if (roam) {
+    // 다니는 곳: 오른쪽·왼쪽 벽(세로) / 바닥·천장(가로), 절반만 다니기
+    if (vert) { if (half) minY = Math.max(minY, vf.size.height * 0.5 - PH * 0.3); var wx0 = side === 'left' ? minX : maxX; x += (wx0 - x) * Math.min(1, dt * 4); }
+    else { if (half) minX = Math.max(minX, vf.origin.x + vf.size.width * 0.5); var wy0 = side === 'top' ? minY : maxY; yd += (wy0 - yd) * Math.min(1, dt * 4); targetY = yd; }
+  }
   inputOpen = chatVisible();
   var idle = !talking && !cfg.sleep && !inputOpen && !cur && !menuOpen && !dragging;
   if (!prank && idle && !near && now > nextPrank) startPrank(m, md, minY, maxY);
   if (prank && !menuOpen) prankStep(dt, m, md, minY, maxY);
-  if (!near && !talking && !cfg.sleep && !inputOpen && !prank && !menuOpen && !cfg.fixed && !dragging) {
+  if (!near && !talking && !cfg.sleep && !inputOpen && !prank && !menuOpen && roam) {
     if (pause > 0) pause -= dt;
-    else {
+    else if (vert) {
       walking = true;
       var d = targetY - yd, stp = 46 * dt;
       if (Math.abs(d) <= stp) { yd = targetY; pause = 1.5 + Math.random() * 4; targetY = minY + Math.random() * (maxY - minY); }
       else yd += (d > 0 ? 1 : -1) * stp;
+    } else {
+      walking = true;
+      if (targetX < minX || targetX > maxX) targetX = minX + Math.random() * (maxX - minX);
+      var dX = targetX - x, stpX = 52 * dt; dirX = dX >= 0 ? 1 : -1;
+      if (Math.abs(dX) <= stpX) { x = targetX; pause = 1.5 + Math.random() * 4; targetX = minX + Math.random() * (maxX - minX); }
+      else x += (dX > 0 ? 1 : -1) * stpX;
     }
   }
+  if (roam && !vert) x = Math.max(minX, Math.min(maxX, x));
   yd = Math.max(minY, Math.min(maxY, yd));
   targetY = Math.max(minY, Math.min(maxY, targetY));
   dir = targetY < yd ? -1 : 1;
@@ -2147,8 +2190,10 @@ function startPrank(m, md, minY, maxY) {
   var kinds = cfg.fixed ? ['tongue', 'wink', 'spin', 'sneeze', 'bored'] : ['dash', 'tongue', 'wink', 'spin', 'slip', 'sneeze', 'bored'];
   var digOk = cfg.character !== 'gecko' && curOutfit() === 'safety';
   if (digOk) Object.keys(WORK).forEach(function (w) { kinds.push(w, w); });   // 건설현장 작업 모션 자주
-  if (!cfg.fixed && atEdge) kinds.push('peek', 'peek');
-  if (!cfg.fixed && Math.abs(m.x - x) < 520) kinds.push('chase');
+  var vside = (cfg.side || 'right') !== 'bottom' && (cfg.side || 'right') !== 'top';
+  if (!vside) kinds = kinds.filter(function (k) { return k !== 'dash' && k !== 'slip'; });
+  if (!cfg.fixed && vside && atEdge) kinds.push('peek', 'peek');
+  if (!cfg.fixed && vside && Math.abs(m.x - x) < 520) kinds.push('chase');
   prank = kinds[Math.floor(Math.random() * kinds.length)];
   prankT = 0; prankSaid = false;
   nextPrank = Date.now() + (digOk ? 15 + Math.random() * 20 : 40 + Math.random() * 60) * 1000;
