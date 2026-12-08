@@ -547,7 +547,7 @@ function tryLocal(question, finish) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '6.7';
+var VERSION = '6.8';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -1054,6 +1054,7 @@ function drawDog(ox, oy, k, o) {
       oval(lx - 0.5, ly - 0.5, 15, 21, FUR_S); oval(lx, ly, 14, 20, FUR); oval(lx - 1, ly - 4, 16, 8, PINK_D);
       oval(lx + 3, ly + 17.5, 2, 2, DINK); oval(lx + 6.5, ly + 18.2, 2, 2, DINK); oval(lx + 10, ly + 17.5, 2, 2, DINK);
     });
+    if (dogOutfit === 'safety') { boot(80 + step, 94 + bob, 30, 22); boot(30, 99 + bob - step * 0.6, 36, 27); boot(55, 99 + bob + step * 0.6, 36, 27); }
     restore();
   }
   save();
@@ -1134,6 +1135,7 @@ function drawDog(ox, oy, k, o) {
   restore();
   if (o.wx === 'snow' || o.wx === 'cold') wxScarf(o.swayT);
   wxFx(o.wx || '', o.swayT);
+  if (!o.climb && dogOutfit === 'safety') { var sw2 = Math.sin(o.swayT * 2) * 2; crowbar(80, 100, 98 + sw2, 4, 1); gripPaw(89 + sw2 * 0.5, 56, PINK_D); }
   if (o.climb) climbPaws(cl, o.walking, o.swayT, o.wallRight, FUR, FUR_S, PINK_D, DINK);
   restore();
 }
@@ -1162,6 +1164,35 @@ function outfitDetail(cx, cy, r) {
     var dot = col(255, 255, 255, 0.35);
     for (var i = 0; i < 7; i++) oval(cx - r * 0.7 + (i * 37) % (r * 1.36), cy - r * 0.55 + (i * 23) % r, 4, 3, dot);
   }
+}
+// 안전화: 검정 가죽 + 노란 앞코 + 주황 발목띠 + 갈색 밑창
+function boot(cx, by, w, h) {
+  oval(cx - w / 2 - 1, by - h * 0.3, w + 2, h * 0.36, col(150, 100, 50));
+  var up = col(42, 40, 44); oval(cx - w / 2, by - h * 0.62, w, h * 0.5, up); up.setFill; $.NSBezierPath.fillRect(rc(cx - w * 0.18, by - h, w * 0.5, h * 0.7));
+  oval(cx - w / 2 + 0.5, by - h * 0.56, w * 0.38, h * 0.36, col(255, 200, 40));
+  col(240, 140, 40).setFill; $.NSBezierPath.fillRect(rc(cx - w * 0.2, by - h - 1, w * 0.54, h * 0.18));
+  var lw = Math.max(1, w * 0.06);
+  strokeLine([[cx - w * 0.08, by - h * 0.72], [cx + w * 0.22, by - h * 0.72]], lw, WHITE); strokeLine([[cx - w * 0.08, by - h * 0.52], [cx + w * 0.22, by - h * 0.52]], lw, WHITE);
+  oval(cx + w * 0.12, by - h * 0.55, w * 0.22, h * 0.12, col(255, 255, 255, 0.35));
+}
+// 빠루(배척): 빨간 쇠막대, 위는 갈고리, 아래는 납작한 끝
+function crowbar(x0, y0, x1, y1, side) {
+  var dx = x1 - x0, dy = y1 - y0, L = Math.sqrt(dx * dx + dy * dy); dx /= L; dy /= L;
+  var nx = -dy * side, ny = dx * side;
+  var h0 = [x1, y1], h1 = [x1 + dx * 9, y1 + dy * 9], h2 = [x1 + dx * 9 + nx * 13, y1 + dy * 9 + ny * 13], h3 = [x1 + nx * 15 - dx, y1 + ny * 15 - dy];
+  var ch = [x0 - dx * 6 - nx * 4, y0 - dy * 6 - ny * 4];
+  [[7.5, col(40, 30, 32)], [4.8, col(215, 40, 40)]].forEach(function (p) {
+    strokeLine([[x0, y0], [x1, y1]], p[0], p[1]); strokeCurve(h0, h1, h2, h3, p[0], p[1]); strokeLine([[x0, y0], ch], p[0], p[1]);
+  });
+  strokeLine([[x0 + nx * 1.2 + dx * 6, y0 + ny * 1.2 + dy * 6], [x1 + nx * 1.2 - dx * 4, y1 + ny * 1.2 - dy * 4]], 1.3, col(255, 170, 170, 0.63));
+  var st = col(200, 205, 210);
+  strokeLine([h3, [h3[0] - dx * 4 + nx * 1.5, h3[1] - dy * 4 + ny * 1.5]], 2.2, st); strokeLine([ch, [ch[0] - dx * 3, ch[1] - dy * 3]], 2.2, st);
+}
+function gripPaw(cx, cy, PINK_D) {
+  var ol = col(190, 178, 168);
+  oval(cx - 8, cy - 7, 16, 14, ol); oval(cx - 7, cy - 6, 14, 12, col(252, 250, 246));
+  strokeLine([[cx - 2.5, cy - 5], [cx - 2.5, cy - 1]], 1, ol); strokeLine([[cx + 1.5, cy - 5], [cx + 1.5, cy - 1]], 1, ol);
+  oval(cx - 7, cy + 4, 14, 6, PINK_D);
 }
 function hardHat(cx, top) {
   epie(cx, top + 11, 23, 18, 180, 180, col(230, 175, 20));
@@ -1260,6 +1291,7 @@ function climbBody(cl, walking, swayT, FUR, FUR_S, PINK, PINK_D, DINK) {
   restore();
   dogPaw(37, 90 + cl * 4, 8, false, FUR, FUR_S, PINK_D, DINK);
   dogPaw(63, 90 - cl * 4, -8, false, FUR, FUR_S, PINK_D, DINK);
+  if (dogOutfit === 'safety') { boot(35, 104 + cl * 4, 32, 24); boot(65, 104 - cl * 4, 32, 24); }
   puff(PINK_D, 50, 74, 20, 13, 2.4, 0.1); puff(PINK, 50, 73, 18.5, 13, 2.2, 0.35);
   outfitDetail(50, 73, 18.5);
 }
@@ -1270,6 +1302,7 @@ function climbPaws(cl, walking, swayT, wallRight, FUR, FUR_S, PINK_D, DINK) {
     if (wallRight) { lx = -2 + wave * 3; ly = 30; lr = -35 + wave * 25; }
     else { rx = 102 - wave * 3; ry = 30; rr = 35 - wave * 25; }
   }
+  if (dogOutfit === 'safety') { if (wallRight) crowbar(lx + 4, ly + 34, lx - 8, ly - 34, -1); else crowbar(rx - 4, ry + 34, rx + 8, ry - 34, 1); }
   dogPaw(lx, ly, lr, true, FUR, FUR_S, PINK_D, DINK, 1);
   dogPaw(rx, ry, rr, true, FUR, FUR_S, PINK_D, DINK, 1);
 }
