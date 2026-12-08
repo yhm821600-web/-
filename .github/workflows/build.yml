@@ -1,0 +1,38 @@
+name: build-ios
+on:
+  push:
+    branches: [ios]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          set -o pipefail
+          xcodebuild -project Daebak.xcodeproj -scheme Daebak -configuration Release -sdk iphoneos \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee build.log | grep -E "error|warning: unre|BUILD" || true
+          test -d build/Build/Products/Release-iphoneos/Daebak.app
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Daebak.app Payload/
+          zip -qry Daebak.ipa Payload
+          ls -la Daebak.ipa
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ios-latest -y --cleanup-tag || true
+          gh release create ios-latest Daebak.ipa --title "대박이 아이폰 앱" --notes "AltStore로 설치" --target ios
+      - name: Report
+        if: always()
+        run: |
+          git config user.name ci; git config user.email ci@example.com
+          git fetch origin ios-log || true
+          git switch --orphan ios-log-tmp
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          mkdir -p r; (grep -E "error:|BUILD|warning:" build.log | head -200 || echo "no log") > r/summary.txt; tail -c 60000 build.log > r/tail.txt 2>/dev/null || true
+          echo "${{ job.status }} ${{ github.sha }}" > r/status.txt
+          git add -f r && git commit -qm "log ${{ github.sha }}" && git push -f origin HEAD:ios-log
