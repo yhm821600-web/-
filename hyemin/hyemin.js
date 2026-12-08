@@ -702,7 +702,7 @@ function noKeyAnswer(question) {
 // 대박 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '8.1';
+var VERSION = '8.2';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -805,8 +805,8 @@ if (APP_PATH.indexOf('/Applications/') === 0 && !cfg.loginItem) {
 log('start ' + VERSION + ' from ' + APP_PATH + (cfg.sleep ? ' (잠자는 중)' : ''));
 
 // ---------- 대사 (Claude가 쓴 말) ----------
-var CHEER = ['오늘도 여기까지 온 거, 진짜 잘한 거야.', '천천히 해도 돼. 나도 벽 탈 땐 한 발씩 천천히 가.', '물 한 모금 마시고 다시 가 보자!', '네가 하는 일, 여기서 다 보고 있어. 멋져.', '막히면 잠깐 쉬어. 쉬는 것도 일이야.', '하나씩 끝내면 돼. 지금 그거 하나만!', '완벽 말고 완성! 일단 끝내 보자.', '어제보다 한 걸음이면 충분해.', '너 생각보다 훨씬 잘하고 있어.', '힘들면 기대도 돼. 내 발바닥 접착력 최고야.', '오늘 하루도 무사히! 내가 응원할게.', '실수해도 괜찮아. 고치면 되지 뭐.', '기지개 한 번 쭉! 그리고 다시 파이팅.', '지금 이 순간도 잘 버티고 있는 거야.', '네 속도대로 가. 난 벽에 붙어서 기다릴게.', '끝나면 맛있는 거 먹자. 그거 보고 달리자!'];
-var JOKE = ['나 왜 주황색이냐고? 귤 까먹다가 귤이 됐어.', '나 왜 맨날 벽에 붙어 있냐고? 발바닥이 끈적해서 못 떼.', '세상에서 제일 뜨거운 과일은? 천도복숭아!', '우유가 넘어지면? 아야 우유!', '왕이 넘어지면? 킹콩!', '소가 웃으면? 우하하!', '바다가 화나면? 파도파도 끝이 없어.', '깨가 죽으면? 주근깨!', '할아버지가 좋아하는 돈은? 할머니!', '토끼가 쓰는 빗은? 래빗!', '자동차를 톡 치면? 카톡!', '꼬리가 자꾸 따라와. 누가 좀 떼 줘… 아니 떼지 마!', '개가 사람을 가르치면? 개인지도!'];
+var CHEER = ['오늘도 여기까지 온 거, 진짜 잘한 거야.', '천천히 해도 돼. 나도 벽 탈 땐 한 발씩 천천히 가.', '물 한 모금 마시고 다시 가 보자!', '네가 하는 일, 여기서 다 보고 있어. 멋져.', '막히면 잠깐 쉬어. 쉬는 것도 일이야.', '하나씩 끝내면 돼. 지금 그거 하나만!', '완벽 말고 완성! 일단 끝내 보자.', '어제보다 한 걸음이면 충분해.', '너 생각보다 훨씬 잘하고 있어.', '힘들면 기대도 돼. 내 복슬 털 푹신하거든.', '오늘 하루도 무사히! 내가 응원할게.', '실수해도 괜찮아. 고치면 되지 뭐.', '기지개 한 번 쭉! 그리고 다시 파이팅.', '지금 이 순간도 잘 버티고 있는 거야.', '네 속도대로 가. 난 벽에 붙어서 기다릴게.', '끝나면 맛있는 거 먹자. 그거 보고 달리자!'];
+var JOKE = ['나 왜 안전모 쓰냐고? 머리가 커서 특대 사이즈로 맞췄지!', '강아지가 제일 좋아하는 공구는? 멍키스패너!', '세상에서 제일 뜨거운 과일은? 천도복숭아!', '우유가 넘어지면? 아야 우유!', '왕이 넘어지면? 킹콩!', '소가 웃으면? 우하하!', '바다가 화나면? 파도파도 끝이 없어.', '깨가 죽으면? 주근깨!', '할아버지가 좋아하는 돈은? 할머니!', '토끼가 쓰는 빗은? 래빗!', '자동차를 톡 치면? 카톡!', '꼬리가 자꾸 따라와. 누가 좀 떼 줘… 아니 떼지 마!', '개가 사람을 가르치면? 개인지도!'];
 var HELLO_ANY = ['오늘 컨디션 어때? 어깨 한번 돌려 볼래?', '눈 좀 쉬었어? 먼 데 한번 봐 봐.', '오늘 기분 몇 점이야?', '물 마신 지 얼마나 됐어?', '허리 펴고 있어? 쭉 펴 보자!'];
 function helloNow() {
   var h = new Date().getHours();
@@ -830,7 +830,7 @@ function pick(a) {
 var vf = $.NSScreen.mainScreen.visibleFrame;
 var x = 0, yd = 60, targetY = vf.size.height * 0.45, swayT = 0, petLocalY = 0, bubbleRight = false, dragArm = null, dragging = false;
 if (cfg.posy > 0) { yd = cfg.posy; if (cfg.fixed) targetY = yd; }
-var targetX = -1, dirX = -1, dir = Math.random() < 0.5 ? -1 : 1, pause = 1.2, jumpY = 0, jumpV = 0, notice = 0, walkT = 0, lean = 0;
+var nextChat = Date.now() + 90000, targetX = -1, dirX = -1, dir = Math.random() < 0.5 ? -1 : 1, pause = 1.2, jumpY = 0, jumpV = 0, notice = 0, walkT = 0, lean = 0;
 var sleepA = 0, menuOpen = false, bootAt = Date.now(), bubbleErr = 0, layerErr = 0;
 var ignoring = true, winTopD = 0, bodyC = { x: -999, y: -999, rx: 1, ry: 1 };
 var walking = false, wasNear = false, hidden = false, onTop = true, lastClick = 0, prevButtons = 0, pressOver = false;
@@ -971,9 +971,6 @@ var OUTFITS = [['safety', '안전모·형광조끼', 'outSafety:'], ['pink', '�
 OUTFITS.forEach(function (o) { var mi = item('대박이 옷: ' + o[1], o[2]); miOutfits.push([o[0], mi]); charMenu.addItem(mi); }); miCharItem.setSubmenu(charMenu); petMenu.addItem(miCharItem);
 var miFixed = item('위치 고정 (끌어서 옮기기만)', 'fixOn:'), miRoam = item('돌아다니기', 'fixOff:'); petMenu.addItem(miFixed); petMenu.addItem(miRoam);
 petMenu.addItem($.NSMenuItem.separatorItem);
-petMenu.addItem(item('응원해 줘', 'cheer:'));
-petMenu.addItem(item('웃긴 말 해 줘', 'joke:'));
-petMenu.addItem(item('안부 물어봐', 'hello:'));
 petMenu.addItem($.NSMenuItem.separatorItem);
 var notiHead = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('알림 켜기·끄기', null, ''); notiHead.setEnabled(false); petMenu.addItem(notiHead);
 petMenu.setAutoenablesItems(false);
@@ -991,7 +988,6 @@ var miHide = item('대박 숨기기', 'toggle:');
 trayMenu.addItem(miHide);
 var traySleep = item('잠자기', 'sleep:'); trayMenu.addItem(traySleep);
 trayMenu.addItem(item('대박이에게 물어보기…', 'ask:'));
-trayMenu.addItem(item('응원해 줘', 'cheer:'));
 var miTop = item('항상 다른 창 위에', 'top:');
 miTop.setState(1);
 trayMenu.addItem(miTop);
@@ -2226,6 +2222,8 @@ function tick() {
   inputOpen = chatVisible() || !!inputPanel.isVisible;
   var idle = !talking && !cfg.sleep && !inputOpen && !cur && !menuOpen && !dragging;
   if (!prank && idle && !near && now > nextPrank) startPrank(m, md, minY, maxY);
+  // 가끔 혼자 응원·웃긴 말·안부 (3~5분마다)
+  if (!prank && idle && bubble === null && now > nextChat) { nextChat = now + (180 + Math.random() * 120) * 1000; var rk = Math.floor(Math.random() * 3); say(rk === 0 ? 'cheer' : rk === 1 ? 'joke' : 'hello'); }
   if (prank && !menuOpen) prankStep(dt, m, md, minY, maxY);
   if (!near && !talking && !cfg.sleep && !inputOpen && !prank && !menuOpen && roam) {
     if (pause > 0) pause -= dt;
