@@ -68,7 +68,7 @@ html,body{margin:0;height:100%;overflow:hidden;font:16px/1.45 -apple-system,"App
 <div id="tip"><b>홈 화면에 대박이 놓기</b><br>아래쪽 <b>공유 버튼(□↑)</b> → <b>홈 화면에 추가</b> → <b>추가</b>를 누르면 앱처럼 열려요.<button type="button" id="tipok">알겠어요</button></div>
 <script>
 {
-const VER = '1.0';
+const VER = '1.1';
 const $ = id => document.getElementById(id);
 const LS = { get(k, d) { try { const v = localStorage.getItem('db_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
              set(k, v) { try { localStorage.setItem('db_' + k, JSON.stringify(v)); } catch (e) { } } };
@@ -83,7 +83,7 @@ function effCode(c) { let k = c.weather_code; if (c.snowfall > 0) k = Math.max(k
 function kindOf(c) { const k = effCode(c), t = c.temperature_2m, day = c.is_day === 1;
   return k >= 95 ? 'storm' : (k >= 51 && k <= 67) || (k >= 80 && k <= 82) ? 'rain' : (k >= 71 && k <= 77) || k === 85 || k === 86 ? 'snow'
     : k === 45 || k === 48 ? 'fog' : t <= 3 ? 'cold' : k === 3 ? 'cloud' : !day ? 'night' : t >= 28 ? 'hot' : 'clear'; }
-let kind = LS.get('kind', 'clear'), W = null, place = LS.get('place', { lat: 34.7604, lon: 127.6622, name: '여수', fixed: false });
+let fix = LS.get('fix', ''), kind = LS.get('kind', 'clear'), W = null, place = LS.get('place', { lat: 34.7604, lon: 127.6622, name: '여수', fixed: false });
 
 function applyKind() {
   const [a, b] = BG[kind]; const r = document.documentElement.style;
@@ -107,13 +107,22 @@ async function locate() {
 async function weather() {
   try {
     const u = 'https://api.open-meteo.com/v1/forecast?latitude=' + place.lat + '&longitude=' + place.lon +
-      '&current=temperature_2m,weather_code,is_day,precipitation,rain,showers,snowfall&hourly=temperature_2m,weather_code,precipitation_probability,is_day' +
+      '&current=temperature_2m,weather_code,is_day,precipitation,rain,showers,snowfall&minutely_15=precipitation&past_minutely_15=2&forecast_minutely_15=2&hourly=temperature_2m,weather_code,precipitation_probability,is_day,precipitation' +
       '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=2&timezone=Asia%2FSeoul';
-    W = await (await fetch(u)).json(); LS.set('W', W);
+    W = await (await fetch(u)).json();
+    // 약한 비도 놓치지 않게: 15분 강수 · 이번 시간 강수/확률 · 기상청(KMA) 모델
+    let wet = false;
+    try { (W.minutely_15.precipitation || []).forEach(v => { if ((v || 0) >= .1) wet = true; }); } catch (e) { }
+    try { const n = new Date(), key = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0') + 'T' + String(n.getHours()).padStart(2, '0') + ':00', i = W.hourly.time.indexOf(key);
+      if (i >= 0 && ((W.hourly.precipitation[i] || 0) >= .1 || ((W.hourly.precipitation_probability[i] || 0) >= 70 && W.current.weather_code >= 2))) wet = true; } catch (e) { }
+    try { const k = (await (await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + place.lat + '&longitude=' + place.lon + '&current=weather_code,precipitation,rain,snowfall&models=kma_seamless&timezone=Asia%2FSeoul')).json()).current, kc = k.weather_code || 0;
+      if ((k.precipitation || 0) > 0 || (k.rain || 0) > 0 || (kc >= 51 && kc < 95)) wet = true; if ((k.snowfall || 0) > 0) W.current.snowfall = Math.max(W.current.snowfall || 0, k.snowfall); } catch (e) { }
+    if (wet && !(W.current.precipitation > 0)) W.current.precipitation = .1;
+    LS.set('W', W);
   } catch (e) { W = W || LS.get('W', null); }
   if (!W || !W.current) return;
   const c = W.current, k = effCode(c);
-  kind = kindOf(c); LS.set('kind', kind); applyKind();
+  kind = fix || kindOf(c); LS.set('kind', kind); applyKind();
   $('temp').textContent = Math.round(c.temperature_2m) + '°';
   $('desc').textContent = ICON(k, c.is_day === 1) + ' ' + DESC(k);
   const d = W.daily; $('more').textContent = d ? '최고 ' + Math.round(d.temperature_2m_max[0]) + '° 최저 ' + Math.round(d.temperature_2m_min[0]) + '° · 비 ' + (d.precipitation_probability_max[0] ?? 0) + '%' : '';
@@ -129,8 +138,10 @@ async function weather() {
 }
 async function refresh() { await locate(); await weather(); }
 $('city').addEventListener('click', () => {
-  showAns('지역을 바꿀까요?', [['지금 있는 곳 (자동)', async () => { place.fixed = false; LS.set('place', place); closeAns(); await refresh(); say('지금 있는 곳 날씨로 바꿨어요!'); }]],
-    '아래 칸에 <b>지역 이름</b>(예: 울진)을 적고 ↑를 누르면 그 지역으로 고정돼요.');
+  const picks = [['', '실제 날씨'], ['rain', '비'], ['snow', '눈'], ['clear', '맑음'], ['cloud', '흐림'], ['storm', '천둥번개'], ['hot', '더위'], ['cold', '추위']]
+    .map(([k, n]) => [(fix === k ? '✔ ' : '') + n, async () => { fix = k; LS.set('fix', k); closeAns(); await weather(); say(k ? n + '(으)로 고정했어요!' : '실제 날씨로 돌아왔어요!'); }]);
+  showAns('지역 · 날씨 바꾸기', [['지금 있는 곳 (자동)', async () => { place.fixed = false; LS.set('place', place); closeAns(); await refresh(); say('지금 있는 곳 날씨로 바꿨어요!'); }]].concat(picks),
+    '아래 칸에 <b>지역 이름</b>(예: 울진)을 적고 ↑를 누르면 그 지역으로 고정돼요. 날씨 버튼을 누르면 대박이 모습이 그 날씨로 고정돼요.');
   cityMode = true; $('q').placeholder = '지역 이름 (예: 울진)'; $('q').focus();
 });
 let cityMode = false;
