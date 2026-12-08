@@ -693,14 +693,14 @@ function freeAnswer(question, finish) {
   return false;
 }
 function noKeyAnswer(question) {
-  return plainAns(question, "이건 내가 직접 답하기 어려워서 바로 찾아볼 수 있게 해 줄게! 'Claude에서 묻기'는 claude.ai 무료 계정으로 같은 질문을 이어서 물어봐.",
-    [ob('Claude에서 묻기', 'https://claude.ai/new?q=' + encodeURIComponent(question)), ob('네이버 검색', 'https://search.naver.com/search.naver?query=' + encodeURIComponent(question))]);
+  return plainAns(question, "이건 내가 직접 답하기 어려워서 네이버에서 바로 찾아볼 수 있게 해 줄게!",
+    [ob('네이버 검색', 'https://search.naver.com/search.naver?query=' + encodeURIComponent(question))]);
 }
 
 // 대박 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '8.4';
+var VERSION = '8.5';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
