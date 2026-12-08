@@ -700,7 +700,7 @@ function noKeyAnswer(question) {
 // 대박 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '8.8';
+var VERSION = '8.9';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -926,6 +926,7 @@ ObjC.registerSubclass({
     'workInspect:': { types: ['void', ['id']], implementation: function () { forceWork('inspect'); } },
     'workBarrow:': { types: ['void', ['id']], implementation: function () { forceWork('barrow'); } },
     'workRadio:': { types: ['void', ['id']], implementation: function () { forceWork('radio'); } },
+    'workTbm:': { types: ['void', ['id']], implementation: function () { forceWork('tbm'); } },
     'charDog:': { types: ['void', ['id']], implementation: function () { setChar('dog'); } },
     'charGecko:': { types: ['void', ['id']], implementation: function () { setChar('gecko'); } },
     'fixOn:': { types: ['void', ['id']], implementation: function () { setFixed(true); } },
@@ -987,7 +988,7 @@ var charMenu = $.NSMenu.alloc.initWithTitle('캐릭터'), miCharItem = item('캐
 var miDog = item('강아지 · 대박이', 'charDog:'), miGecko = item('도마뱀 · 혜민이', 'charGecko:');
 var workMenu = $.NSMenu.alloc.initWithTitle('작업 시키기'), miWork = item('작업 시키기', null);
 workMenu.addItem(item('아무거나', 'workAny:'));
-[['dig', '삽질', 'digNow:'], ['hammer', '망치질', 'workHammer:'], ['survey', '측량', 'workSurvey:'], ['inspect', '안전점검', 'workInspect:'], ['barrow', '손수레', 'workBarrow:'], ['radio', '무전', 'workRadio:']].forEach(function (w) { workMenu.addItem(item(w[1], w[2])); });
+[['dig', '삽질', 'digNow:'], ['hammer', '망치질', 'workHammer:'], ['survey', '측량', 'workSurvey:'], ['inspect', '안전점검', 'workInspect:'], ['barrow', '손수레', 'workBarrow:'], ['radio', '무전', 'workRadio:'], ['tbm', 'TBM (작업 전 안전회의)', 'workTbm:']].forEach(function (w) { workMenu.addItem(item(w[1], w[2])); });
 petMenu.addItem(item('대화 기록 보기', 'chatLog:'));
 miWork.setSubmenu(workMenu); petMenu.addItem(miWork);
 var sideMenu = $.NSMenu.alloc.initWithTitle('다니는 곳'), miSideItem = item('다니는 곳', null), miSides = [];
@@ -1483,6 +1484,7 @@ function workScene(act, p, n, PINK_D, FUR, FUR_S) {
   else if (act === 'inspect') inspectScene(p, n, A);
   else if (act === 'barrow') barrowScene(p, n, A);
   else if (act === 'radio') radioScene(p, n, A);
+  else if (act === 'tbm') tbmScene(p, n, A);
   else digScene(p, n, PINK_D, FUR, FUR_S);
 }
 function frect(x, y, w, h, c) { c.setFill; $.NSBezierPath.fillRect(rc(x, y, w, h)); }
@@ -1542,6 +1544,31 @@ function inspectScene(p, n, A) {
   var cur = Math.min(2, Math.floor((p - 0.05) / 0.22)), px = 86 + Math.sin(p * 50) * 1.5, py = 68 + Math.max(0, cur) * 8;
   A(44, 80, px - 4, py + 4, -30);
   strokeLine([[px - 4, py + 4], [px + 1, py - 3]], 2.2, col(40, 90, 200));
+}
+// TBM(작업 전 안전회의): 이젤 보드를 지시봉으로 짚고, 마지막엔 두 주먹 들고 구호
+function tbmScene(p, n, A) {
+  strokeLine([[92, 76], [87, 104]], 2.4, col(150, 105, 60)); strokeLine([[114, 76], [119, 104]], 2.4, col(150, 105, 60)); strokeLine([[103, 76], [103, 106]], 2.4, col(150, 105, 60));
+  frect(82, 30, 42, 48, col(120, 125, 135)); frect(84.5, 32.5, 37, 43, WHITE);
+  wtext('TBM', 92, 33, 8.3, col(20, 140, 70));
+  var rows = ['작업', '위험', '대책'];
+  for (var i = 0; i < 3; i++) {
+    var yy = 47 + i * 9;
+    wtext(rows[i], 86, yy - 1.5, 4.8, col(60, 60, 60));
+    strokeLine([[99, yy + 3], [118, yy + 3]], 1, col(180, 180, 190));
+    if (p > 0.22 + 0.22 * i) strokeLine([[110, yy + 1], [112, yy + 4], [117, yy - 2]], 1.6, col(220, 60, 40));
+  }
+  if (p < 0.75) {
+    var cur = Math.max(0, Math.min(2, Math.floor((p - 0.05) / 0.22))), wob = Math.sin(p * 40) * 1.2, tx = 101 + wob, ty = 49 + cur * 9;
+    A(66, 80, 75, 72, -40);
+    strokeLine([[77, 70], [tx, ty]], 1.8, col(60, 60, 66));
+    oval(tx - 1.6, ty - 1.6, 3.2, 3.2, col(230, 60, 40));
+    A(44, 80, 46, 92, 90);
+  } else {
+    var up = Math.abs(Math.sin((p - 0.75) / 0.25 * Math.PI * 3)) * 4;
+    A(44, 80, 26, 60 - up, -110);
+    A(66, 80, 76, 60 - up, -70);
+    wtext(p < 0.84 ? '좋아!' : p < 0.92 ? '좋아!!' : '좋아!!!', 86, 19 - up, 7.3, col(230, 60, 40));
+  }
 }
 // 손수레
 function barrowScene(p, n, A) {
@@ -1759,6 +1786,7 @@ function dogMood() {
     if (prank === 'inspect') return digP < 0.82 ? 'smile' : 'happy';
     if (prank === 'barrow') return 'pant';
     if (prank === 'radio') return 'happy';
+    if (prank === 'tbm') return digP < 0.75 ? 'smile' : 'happy';
     if (prank === 'bored') return 'sad';
     if (prank === 'sneeze') return 'squint';
     if (prank === 'chase' || prank === 'dash' || prank === 'peek') return 'pant';
@@ -2101,8 +2129,16 @@ function wxTick() {
     });
   });
 }
+var tbmWas = false;
+function isTbmTime(d) { var m = d.getHours() * 60 + d.getMinutes(); return (m >= 480 && m < 540) || (m >= 780 && m < 810); }
 function clockTick(d) {
   wxTick();
+  var tb = isTbmTime(d);
+  if (tb !== tbmWas) {
+    tbmWas = tb;
+    if (tb) { try { forceWork('tbm'); } catch (e) { } sayText(d.getHours() < 12 ? 'TBM 시간이에요! 모두 모여 주세요~ ⛑' : '오후 TBM! 다시 한번 안전 확인해요~'); }
+    else sayText(pick(['TBM 끝! 오늘도 안전하게 작업 시작!', 'TBM 완료! 무재해로 가요~', '회의 끝! 보호구 챙기고 출발!']));
+  }
   if (cfg.clock === false || !cfg.on) return;
   var date = (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + DOW[d.getDay()] + ')';
   var key = d.getDate() * 100 + d.getHours();
@@ -2432,6 +2468,7 @@ function startPrank(m, md, minY, maxY) {
   if (!cfg.fixed && vside && Math.abs(m.x - x) < 520) kinds.push('chase');
   prank = kinds[Math.floor(Math.random() * kinds.length)];
   if (digOk) { prank = WORK_ORDER[workIdx % WORK_ORDER.length]; workIdx++; }   // 30초마다 다른 작업으로 차례차례
+  if (digOk && isTbmTime(new Date())) prank = 'tbm';   // TBM 시간엔 계속 TBM
   prankT = 0; prankSaid = false;
   nextPrank = Date.now() + (digOk ? 30 : 40 + Math.random() * 60) * 1000;
   switch (prank) {
@@ -2443,27 +2480,29 @@ function startPrank(m, md, minY, maxY) {
     case 'wink': sayText(pick(['찡긋! 나 귀엽지?', '비밀인데… 나 오늘 기분 좋아!'])); break;
     case 'spin': sayText('빙글빙글~ 어지러워!'); break;
     case 'sneeze': sayText('에… 에… 에취!'); break;
-    case 'dig': case 'hammer': case 'survey': case 'inspect': case 'barrow': case 'radio': sayText(pick(WORK_START[prank])); break;
+    case 'dig': case 'hammer': case 'survey': case 'inspect': case 'barrow': case 'radio': case 'tbm': sayText(pick(WORK_START[prank])); break;
     case 'chase': sayText('마우스 잡으러 간다!'); break;
     case 'bored': sayText(pick(BORED)); break;
   }
 }
 var digP = -1, digN = 0, WORK_ORDER = ['dig', 'hammer', 'survey', 'inspect', 'barrow', 'radio'], workIdx = Math.floor(Math.random() * 6);
-var WORK = { dig: [1.5, 3], hammer: [1.2, 3], survey: [4.5, 1], inspect: [4.5, 1], barrow: [1.4, 3], radio: [3.5, 1] };
+var WORK = { dig: [1.5, 3], hammer: [1.2, 3], survey: [4.5, 1], inspect: [4.5, 1], barrow: [1.4, 3], radio: [3.5, 1], tbm: [8, 3] };
 var WORK_START = {
   dig: ['영차! 삽질 시작!', '여기 좀 파 볼까? 영차영차!', '터파기 작업 들어갑니다!'],
   hammer: ['말뚝 박는다! 쾅쾅!', '망치 조심~ 손 비켜!', '탕탕탕! 단단히 박자!'],
   survey: ['레벨 좀 볼게요~ 수평 확인!', '측량 들어갑니다! 표척 잘 잡아 줘!', '높이 맞나 볼까?'],
   inspect: ['안전점검 시간! 하나씩 확인!', '체크리스트 들고 순찰 중~', '점검 나왔습니다! 멍!'],
   barrow: ['흙 나르는 중~ 길 비켜 주세요!', '손수레 출발! 부릉부릉~', '영차영차 흙 옮기자!'],
-  radio: ['치익- 여기는 대박이, 들리나?', '무전 보고! 현장 이상 무!', '크레인 위치 확인 바람, 오버!'] };
+  radio: ['치익- 여기는 대박이, 들리나?', '무전 보고! 현장 이상 무!', '크레인 위치 확인 바람, 오버!'],
+  tbm: ['TBM 합니다! 오늘 작업 내용부터 볼게요', '위험요인 하나씩 짚어 볼게요!', '안전대책 확인! 보호구 다 챙겼죠?', '고소작업은 안전대 걸고! 장비 근처 접근 금지!', '오늘 작업 전 위험성평가 내용 공유합니다!'] };
 var WORK_END = {
   dig: ['휴~ 다 팠다!', '삽질 끝! 허리 펴자~', '작업 완료! 안전하게!'],
   hammer: ['말뚝 단단히 박혔어!', '망치질 끝! 손목 스트레칭~', '쾅쾅 완료!'],
   survey: ['수평 딱 맞아! 오차 0!', '측량 끝! 기록 완료!', '레벨 OK!'],
   inspect: ['점검 완료! 이상 없음!', '안전점검 OK 도장 쾅!', '모두 안전! 오늘도 무재해!'],
   barrow: ['흙 다 날랐다!', '손수레 운반 끝~', '휴~ 무거웠다!'],
-  radio: ['수신 완료, 오버!', '무전 끝! 교신 이상 무!', '알겠다 오버!'] };
+  radio: ['수신 완료, 오버!', '무전 끝! 교신 이상 무!', '알겠다 오버!'],
+  tbm: ['무재해 좋아! 좋아! 좋아!', '안전구호! 하나 둘 셋, 좋아!', '오늘도 무사고! 좋아 좋아 좋아!'] };
 function forceDig() { forceWork('dig'); }
 function forceWork(act) {
   if (act === 'any') { var ks = Object.keys(WORK); act = ks[Math.floor(Math.random() * ks.length)]; }
@@ -2489,7 +2528,7 @@ function prankStep(dt, m, md, minY, maxY) {
     case 'tongue': tongue = prankT < 2.6; if (prankT > 2.6) endPrank(); break;
     case 'wink': wink = prankT < 1.3; if (prankT > 1.3) endPrank(); break;
     case 'spin': spin = Math.min(360, prankT / 0.9 * 360); if (prankT > 0.9) endPrank(); break;
-    case 'dig': case 'hammer': case 'survey': case 'inspect': case 'barrow': case 'radio':
+    case 'dig': case 'hammer': case 'survey': case 'inspect': case 'barrow': case 'radio': case 'tbm':
       var cyc = WORK[prank][0], cnt = WORK[prank][1];
       digP = (prankT % cyc) / cyc; digN = Math.floor(prankT / cyc);
       if (prankT > cyc * cnt) { digP = -1; sayText(pick(WORK_END[prank])); endPrank(); }
