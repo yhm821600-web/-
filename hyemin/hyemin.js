@@ -700,7 +700,7 @@ function noKeyAnswer(question) {
 // 대박 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '8.7';
+var VERSION = '8.8';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -895,6 +895,8 @@ ObjC.registerSubclass({
     'brief:': { types: ['void', ['id']], implementation: function () { wakeBrief(); } },
     'newChat:': { types: ['void', ['id']], implementation: function () { newChat(); } },
     'proj:': { types: ['void', ['id']], implementation: function (sender) { switchProject(ObjC.unwrap(sender.representedObject)); } },
+    'wxPick:': { types: ['void', ['id']], implementation: function (sender) { setWxFix(ObjC.unwrap(sender.representedObject)); } },
+    'wxRecheck:': { types: ['void', ['id']], implementation: function () { cfg.wxFix = ''; changed(); nextWx = 0; nextLoc = 0; sayText('날씨 다시 확인할게!'); } },
     'projNew:': { types: ['void', ['id']], implementation: function () { newProject(); } },
     'projIns:': { types: ['void', ['id']], implementation: function () { editInstructions(); } },
     'projAdd:': { types: ['void', ['id']], implementation: function () { addFiles(); } },
@@ -935,6 +937,32 @@ ObjC.registerSubclass({
 var tickErr = 0;
 var handler = $.HyeminHandler.alloc.init;
 
+var WX_PICK = [['', '자동 (실제 날씨)'], ['rain', '비 ☔'], ['storm', '천둥번개 ⛈'], ['snow', '눈 ❄'], ['clear', '맑음 ☀'], ['cloud', '흐림 ☁'], ['fog', '안개'], ['hot', '더위 😎'], ['cold', '추위 🧣'], ['night', '밤 🌙']];
+function wxName(w) { for (var i = 0; i < WX_PICK.length; i++) if (WX_PICK[i][0] === w) return WX_PICK[i][1]; return w; }
+var wxMenus = [], wxLine = '날씨 확인 중', wxAuto = '';
+function wxMenu() {
+  var top = item('날씨 고르기', null), sub = $.NSMenu.alloc.initWithTitle('날씨 고르기');
+  var info = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('지금: ' + wxLine, null, ''); info.setEnabled(false); sub.addItem(info);
+  sub.addItem($.NSMenuItem.separatorItem);
+  var picks = WX_PICK.map(function (p) { var it = item(p[1], 'wxPick:'); it.setRepresentedObject($(p[0])); sub.addItem(it); return it; });
+  sub.addItem($.NSMenuItem.separatorItem);
+  sub.addItem(item('지금 다시 확인', 'wxRecheck:'));
+  top.setSubmenu(sub);
+  wxMenus.push({ info: info, picks: picks });
+  return top;
+}
+function syncWxMenu() {
+  wxMenus.forEach(function (m) {
+    m.info.setTitle('지금: ' + wxLine + (cfg.wxFix ? '  · 고정: ' + wxName(cfg.wxFix) : ''));
+    m.picks.forEach(function (it, i) { it.setState(WX_PICK[i][0] === (cfg.wxFix || '') ? 1 : 0); });
+  });
+}
+function setWxFix(w) {
+  cfg.wxFix = w; changed();
+  if (!w) { sayText('실제 날씨로 돌아왔어! 다시 확인해 볼게.'); nextWx = 0; }
+  else { wxNow = w; sayText(wxName(w) + '(으)로 고정했어. 바꾸려면 우클릭 → 날씨 고르기!'); }
+  syncWxMenu();
+}
 function item(title, sel) {
   var it = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent(title, sel, '');
   it.setTarget(handler);
@@ -981,6 +1009,7 @@ petMenu.addItem($.NSMenuItem.separatorItem);
 petMenu.addItem(mailConnectMenu());
 petMenu.addItem(item('업데이트 확인 (지금 ' + VERSION + ')', 'updNow:'));
 petMenu.addItem(item('Claude API 키 설정…', 'apikey:'));
+petMenu.addItem(wxMenu());
 petMenu.addItem(item('날씨 지역 설정…', 'city:'));
 petMenu.addItem(item('날씨·증시 브리핑', 'brief:'));
 
@@ -996,6 +1025,7 @@ var trayOn = item('알림 받기', 'notiOn:'); trayMenu.addItem(trayOn);
 trayMenu.addItem(mailConnectMenu());
 trayMenu.addItem(item('업데이트 확인 (지금 ' + VERSION + ')', 'updNow:'));
 trayMenu.addItem(item('Claude API 키 설정…', 'apikey:'));
+trayMenu.addItem(wxMenu());
 trayMenu.addItem(item('날씨 지역 설정…', 'city:'));
 trayMenu.addItem($.NSMenuItem.separatorItem);
 trayMenu.addItem(item('종료', 'quit:'));
@@ -1062,6 +1092,7 @@ function buildProjectMenu() {
   });
 }
 function syncMenu() {
+  try { syncWxMenu(); } catch (e) { }
   if (typeof miHk1 !== 'undefined' && miHk1) { var hk = cfg.hotkey || 'ctrl2'; miHk1.setState(hk === 'ctrl2' ? 1 : 0); miHk2.setState(hk === 'opt2' ? 1 : 0); miHk3.setState(hk === 'combo' ? 1 : 0); miHotkey.setTitle('검색창 단축키 · ' + hotkeyName()); miAskItem.setTitle('대박이에게 물어보기…  (' + hotkeyName() + ')'); }
   if (typeof miSides !== 'undefined') { miSides.forEach(function (m) { m[1].setState((cfg.side || 'right') === m[0] && !cfg.fixed ? 1 : 0); }); miHalf.setState(cfg.half !== false ? 1 : 0); }
   if (typeof miOutfits !== 'undefined') miOutfits.forEach(function (m) { m[1].setState((cfg.outfit || 'safety') === m[0] ? 1 : 0); });
@@ -2020,27 +2051,54 @@ function autoLocate(done) {
     });
   });
 }
+// 날씨 판단: 기상청(KMA) 모델 + 15분 강수 + 이번 시간 강수·확률까지 봐서 비를 놓치지 않게
 function wxTick() {
   var now = Date.now();
+  if (cfg.wxFix) wxNow = cfg.wxFix;
   if (now < nextWx) return;
-  nextWx = now + 20 * 60000;
-  if (cfg.locAuto !== false && now > nextLoc) { nextLoc = now + 60 * 60000; autoLocate(function () { nextWx = 0; }); return; }
-  var lat = cfg.lat || 34.7604, lon = cfg.lon || 127.6622;
-  runAsync('wxnow', "/usr/bin/curl -s -L --fail --max-time 15 " + q('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&current=temperature_2m,weather_code,is_day,precipitation,rain,showers,snowfall&timezone=Asia%2FSeoul'), function (out, code) {
-    try {
-      if (code !== 0) throw 0;
-      var c = JSON.parse(out).current, wc = c.weather_code, t = c.temperature_2m, day = c.is_day === 1;
-      // 날씨 코드가 '흐림'이어도 실제로 비·눈이 내리면 그걸로
-      if ((c.snowfall || 0) > 0) wc = Math.max(wc, 71);
-      else if (((c.precipitation || 0) > 0 || (c.rain || 0) > 0 || (c.showers || 0) > 0) && wc < 51) wc = 61;
-      var w = wc >= 95 ? 'storm' : (wc >= 51 && wc <= 67) || (wc >= 80 && wc <= 82) ? 'rain' : (wc >= 71 && wc <= 77) || wc === 85 || wc === 86 ? 'snow'
-        : wc === 45 || wc === 48 ? 'fog' : t <= 3 ? 'cold' : wc === 3 ? 'cloud' : !day ? 'night' : t >= 28 ? 'hot' : 'clear';
-      var old = wxNow; wxNow = w;
-      if (old && old !== w) {
-        var say = { rain: '비 온다! 우산 챙겼어~', storm: '천둥번개야! 우산 꽉 잡을게!', snow: '눈 온다! 털모자 쓰고 목도리 했어!', cold: '추워~ 털모자랑 목도리 챙겼어!', hot: '덥다! 선글라스 장착!' }[w];
-        if (say) sayText(say);
-      }
-    } catch (e) { nextWx = Date.now() + 3 * 60000; }
+  nextWx = now + 10 * 60000;
+  if (cfg.locAuto !== false && now > nextLoc) { nextLoc = now + 30 * 60000; autoLocate(function () { nextWx = 0; }); return; }
+  var lat = cfg.lat || 34.7604, lon = cfg.lon || 127.6622, ll = 'latitude=' + lat + '&longitude=' + lon;
+  var CURL = "/usr/bin/curl -s -L --fail --max-time 15 ";
+  runAsync('wxnow', CURL + q('https://api.open-meteo.com/v1/forecast?' + ll + '&current=temperature_2m,weather_code,is_day,precipitation,rain,showers,snowfall&minutely_15=precipitation&past_minutely_15=2&forecast_minutely_15=2&hourly=precipitation,precipitation_probability&forecast_days=1&timezone=Asia%2FSeoul'), function (out, code) {
+    var r;
+    try { if (code !== 0) throw 0; r = JSON.parse(out); } catch (e) { nextWx = Date.now() + 3 * 60000; return; }
+    runAsync('wxkma', CURL + q('https://api.open-meteo.com/v1/forecast?' + ll + '&current=weather_code,precipitation,rain,snowfall&models=kma_seamless&timezone=Asia%2FSeoul'), function (kout, kcodeExit) {
+      try {
+        var c = r.current, wc = c.weather_code, t = c.temperature_2m, day = c.is_day === 1;
+        var wet = (c.precipitation || 0) > 0 || (c.rain || 0) > 0 || (c.showers || 0) > 0, snowy = (c.snowfall || 0) > 0, why = wet ? '지금 강수' : '';
+        try { (r.minutely_15.precipitation || []).forEach(function (v) { if ((v || 0) >= 0.1) { wet = true; if (!why) why = '15분 강수'; } }); } catch (e) { }
+        try {
+          var d = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
+          var key = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':00';
+          var i = r.hourly.time.indexOf(key);
+          if (i >= 0) {
+            if ((r.hourly.precipitation[i] || 0) >= 0.1) { wet = true; if (!why) why = '이번 시간 강수'; }
+            if ((r.hourly.precipitation_probability[i] || 0) >= 70 && wc >= 2) { wet = true; if (!why) why = '강수확률 높음'; }
+          }
+        } catch (e) { }
+        try {
+          if (kcodeExit === 0) {
+            var k = JSON.parse(kout).current, kc = k.weather_code || 0;
+            if ((k.precipitation || 0) > 0 || (k.rain || 0) > 0 || (kc >= 51 && kc < 95 && !(kc >= 71 && kc <= 77))) { wet = true; if (!why) why = '기상청 모델'; }
+            if ((k.snowfall || 0) > 0 || (kc >= 71 && kc <= 77)) snowy = true;
+            if (kc >= 95) wc = Math.max(wc, 95);
+          }
+        } catch (e) { }
+        if (snowy) wc = Math.max(wc, 71);
+        else if (wet && wc < 51) wc = t <= 1 ? 71 : 61;
+        var w = wc >= 95 ? 'storm' : (wc >= 51 && wc <= 67) || (wc >= 80 && wc <= 82) ? 'rain' : (wc >= 71 && wc <= 77) || wc === 85 || wc === 86 ? 'snow'
+          : wc === 45 || wc === 48 ? 'fog' : t <= 3 ? 'cold' : wc === 3 ? 'cloud' : !day ? 'night' : t >= 28 ? 'hot' : 'clear';
+        wxLine = (cfg.city ? cfg.city + ' ' : '') + Math.round(t) + '° ' + wxName(w) + (why && (w === 'rain' || w === 'snow') ? ' (' + why + ')' : '');
+        var old = wxAuto; wxAuto = w;
+        if (cfg.wxFix) return;
+        wxNow = w;
+        if (old && old !== w) {
+          var say = { rain: '비 온다! 우산 챙겼어~', storm: '천둥번개야! 우산 꽉 잡을게!', snow: '눈 온다! 털모자 쓰고 목도리 했어!', cold: '추워~ 털모자랑 목도리 챙겼어!', hot: '덥다! 선글라스 장착!' }[w];
+          if (say) sayText(say);
+        }
+      } catch (e) { nextWx = Date.now() + 3 * 60000; }
+    });
   });
 }
 function clockTick(d) {

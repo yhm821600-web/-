@@ -1,4 +1,4 @@
-8.7
-win e506219c8a8bcf457f9ae4809b886f338a265f9baf9301e41ea9959a128d7d29
-mac 1abe35f61f3d0ce399852522ba868e55e144bd1b102f4a014bc224d3473f40a9
-note 다음 메일·구글 메일 알림도 받을 수 있어!
+8.8
+win ecb25cce2cd624351e4c746a3cafabbbd2cfe2bc991eb22c84e34a6c94073ea9
+mac 654eef2418f8f3ef1e3eb022788ca165919f283db8fb718663269399bc28aa45
+note 비 오는데 구름으로 나오던 문제 고침 · 날씨 고르기 메뉴 추가
