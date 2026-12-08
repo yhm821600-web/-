@@ -614,7 +614,7 @@ function noKeyAnswer(question) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '7.3';
+var VERSION = '7.4';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -1097,7 +1097,7 @@ function drawDog(ox, oy, k, o) {
   if (o.spin) { xf(52, 60, 1, 1, o.spin); xf(-52, -60, 1, 1, 0); }
   var bob = o.walking ? -Math.abs(Math.sin(o.walkT * 10)) * 2 : 0;
   // 꼬리: 몸 뒤에서 크게 말려 올라와 살랑살랑 (머리에 안 가리게 옆쪽)
-  if (o.climb) bigTail(80, 88, o.swayT, o.walking, false, FUR, FUR_S); else bigTail(22, 84, o.swayT, o.walking, true, FUR, FUR_S);
+  if (o.climb) bigTail(80, 88, o.swayT, o.walking, false, FUR, FUR_S); else bigTail(12, 90, o.swayT, o.walking, true, FUR, FUR_S);
   if (o.wx === 'rain' || o.wx === 'storm') wxUmbrella(o.swayT, o.wx === 'storm');
   var cl = 0;
   if (o.climb) {
@@ -1374,7 +1374,7 @@ function wxFx(wx, swayT) {
   }
   if (wx === 'cloud' || wx === 'fog') {
     var dx = Math.sin(swayT * 0.5) * 6, cc = col(225, 230, 238, wx === 'fog' ? 0.67 : 0.9);
-    oval(82 + dx, -10, 18, 13, cc); oval(92 + dx, -16, 18, 18, cc); oval(102 + dx, -10, 16, 13, cc); cc.setFill; $.NSBezierPath.fillRect(rc(88 + dx, -6, 24, 9));
+    oval(82 + dx, -32, 18, 13, cc); oval(92 + dx, -38, 18, 18, cc); oval(102 + dx, -32, 16, 13, cc); cc.setFill; $.NSBezierPath.fillRect(rc(88 + dx, -28, 24, 9));
     if (wx === 'fog') { strokeLine([[0, 60 + dx], [30, 60 + dx]], 3, col(230, 235, 240, 0.47)); strokeLine([[70, 70 - dx], [104, 70 - dx]], 3, col(230, 235, 240, 0.47)); }
   }
 }
@@ -1403,12 +1403,12 @@ function dogEars(hy, swayT, sleeping, FUR, FUR_S) {
   restore();
 }
 function bigTail(x, y, swayT, walking, left, FUR, FUR_S) {
-  var wag = Math.sin(swayT * (walking ? 10 : 5)) * (walking ? 22 : 15);
-  save(); xf(x, y, 1, 1, (left ? -28 : 28) + wag); if (!left) xf(0, 0, -1, 1, 0);
-  var pts = [[0, 0, 6], [-3, -9, 8], [-2, -19, 9.5], [4, -27, 9]];
+  var wag = Math.sin(swayT * (walking ? 10 : 5)) * (walking ? 14 : 10);
+  save(); xf(x, y, 1, 1, (left ? -14 : 14) + wag); if (left) xf(0, 0, -1, 1, 0);
+  var pts = [[0, 0, 6], [-1, -10, 7.5], [0, -21, 8.5], [3, -32, 9], [9, -39, 7.5]];
   pts.forEach(function (q) { puff(FUR_S, q[0], q[1], q[2] + 1.2, 9, 3, q[1] * 0.1); });
   pts.forEach(function (q) { puff(FUR, q[0] - 0.4, q[1] - 0.4, q[2], 9, 2.6, q[1] * 0.1 + 0.3); });
-  oval(-1, -31, 7, 4, col(255, 255, 255, 0.59));
+  oval(2, -40, 7, 4, col(255, 255, 255, 0.59));
   restore();
 }
 function dogPaw(cx, cy, rot, up, FUR, FUR_S, PINK_D, DINK, sc) {
