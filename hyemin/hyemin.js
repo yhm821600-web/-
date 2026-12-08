@@ -614,7 +614,7 @@ function noKeyAnswer(question) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '7.1';
+var VERSION = '7.2';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -1196,8 +1196,8 @@ function drawDog(ox, oy, k, o) {
   restore();
   if (o.wx === 'snow' || o.wx === 'cold') wxScarf(o.swayT);
   wxFx(o.wx || '', o.swayT);
-  if (!o.climb && o.dig >= 0) digScene(o.dig, o.digN || 0, PINK_D);
-  else if (!o.climb && dogOutfit === 'safety') { var sw2 = Math.sin(o.swayT * 2) * 2; shovel(99 + sw2, -8, 82, 106, false); gripPaw(92 + sw2 * 0.5, 44, PINK_D); }
+  if (!o.climb && o.dig >= 0) digScene(o.dig, o.digN || 0, PINK_D, FUR, FUR_S);
+  else if (!o.climb && dogOutfit === 'safety') { var sw2 = Math.sin(o.swayT * 2) * 1.5; shovel(99 + sw2, -8, 82, 106, false); holdAt(66, 75, 99 + sw2, -8, 82, 106, 0.66, FUR, FUR_S, PINK_D); }
   if (o.climb) climbPaws(cl, o.walking, o.swayT, o.wallRight, FUR, FUR_S, PINK_D, DINK);
   restore();
 }
@@ -1271,7 +1271,7 @@ function shovel(tx, ty, bx, by, dirt) {
 function ease(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
 function lerp(a, b, t) { return a + (b - a) * t; }
 // 삽질: 푹 찌르기 → 흙 퍼 올리기 → 휙 던지기
-function digScene(p, n, PINK_D) {
+function digScene(p, n, PINK_D, FUR, FUR_S) {
   var tx, ty, bx, by, dirt = false, t;
   if (p < 0.35) { t = ease(p / 0.35); tx = lerp(94, 86, t); ty = lerp(10, 28, t); bx = lerp(64, 57, t); by = lerp(86, 108, t); }
   else if (p < 0.65) { t = ease((p - 0.35) / 0.3); tx = lerp(86, 98, t); ty = lerp(28, 18, t); bx = lerp(57, 32, t); by = lerp(108, 84, t); dirt = true; }
@@ -1284,8 +1284,19 @@ function digScene(p, n, PINK_D) {
     for (var i = 0; i < 6; i++) { var fx = 34 + (-38 - i * 5) * tt, fy = 80 + (-30 + i * 4) * tt + 70 * tt * tt, r = 2.5 + i % 3; oval(fx - r, fy - r, r * 2, r * 2, col(130, 88, 50)); }
   }
   shovel(tx, ty, bx, by, dirt);
-  gripPaw(lerp(tx, bx, 0.18), lerp(ty, by, 0.18), PINK_D); gripPaw(lerp(tx, bx, 0.5), lerp(ty, by, 0.5), PINK_D);
+  holdAt(66, 80, tx, ty, bx, by, 0.55, FUR, FUR_S, PINK_D); holdAt(46, 80, tx, ty, bx, by, 0.8, FUR, FUR_S, PINK_D);
   if (n >= 1) oval(14, 20 + (p * 20 % 10), 4, 6, col(120, 190, 255, 0.75));
+}
+// 팔 + 자루를 감싸 쥔 손 (자루의 t 지점)
+function holdAt(shx, shy, tx, ty, bx, by, t, FUR, FUR_S, PINK_D) {
+  var dx = bx - tx, dy = by - ty, L = Math.sqrt(dx * dx + dy * dy); dx /= L; dy /= L;
+  var sx = bx - dx * 30, sy = by - dy * 30, hx = tx + (sx - tx) * t, hy2 = ty + (sy - ty) * t;
+  strokeLine([[shx, shy], [hx, hy2]], 9.5, FUR_S); strokeLine([[shx, shy], [hx, hy2]], 7.5, FUR);
+  var sl = $.NSBezierPath.bezierPath; sl.moveToPoint(pt(shx, shy)); sl.lineToPoint(pt(shx + (hx - shx) * 0.28, shy + (hy2 - shy) * 0.28)); sl.setLineWidth(8.5); sl.setLineCapStyle(1); PINK_D.setStroke; sl.stroke;
+  save(); xf(hx, hy2, 1, 1, Math.atan2(dy, dx) * 180 / Math.PI);
+  oval(-6.5, -7.5, 13, 15, FUR_S); oval(-5.5, -6.5, 11, 13, FUR);
+  for (var i = -1; i <= 1; i++) strokeLine([[i * 3.2, -6], [i * 3.2, -2]], 1.1, FUR_S);
+  restore();
 }
 function gripPaw(cx, cy, PINK_D) {
   var ol = col(190, 178, 168);
@@ -2016,12 +2027,13 @@ var BORED = ['심심해~ 누가 나랑 놀아 줄 사람?', '아무도 안 보�
 function startPrank(m, md, minY, maxY) {
   var right = vf.origin.x + vf.size.width, atEdge = x > right - PW - 30;
   var kinds = cfg.fixed ? ['tongue', 'wink', 'spin', 'sneeze', 'bored'] : ['dash', 'tongue', 'wink', 'spin', 'slip', 'sneeze', 'bored'];
-  if (cfg.character !== 'gecko' && curOutfit() === 'safety') kinds.push('dig', 'dig');
+  var digOk = cfg.character !== 'gecko' && curOutfit() === 'safety';
+  if (digOk) kinds.push('dig', 'dig', 'dig', 'dig', 'dig', 'dig');   // 삽질 자주
   if (!cfg.fixed && atEdge) kinds.push('peek', 'peek');
   if (!cfg.fixed && Math.abs(m.x - x) < 520) kinds.push('chase');
   prank = kinds[Math.floor(Math.random() * kinds.length)];
   prankT = 0; prankSaid = false;
-  nextPrank = Date.now() + (40 + Math.random() * 60) * 1000;
+  nextPrank = Date.now() + (digOk ? 15 + Math.random() * 20 : 40 + Math.random() * 60) * 1000;
   switch (prank) {
     case 'dash': targetY = (yd - minY > maxY - yd) ? minY : maxY; sayText('우다다다다!'); break;
     case 'slip':
