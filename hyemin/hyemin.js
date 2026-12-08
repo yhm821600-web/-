@@ -547,7 +547,7 @@ function tryLocal(question, finish) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '6.5';
+var VERSION = '6.6';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -1055,8 +1055,15 @@ function drawDog(ox, oy, k, o) {
   var hy = bob + (o.sleeping ? 4 : 0);
   puff(FUR_S, 36, 36 + hy, 25, 16, 3.2, 0.2); puff(FUR, 35.5, 35.5 + hy, 24, 16, 3, 0.45);
   var es = Math.sin(o.swayT * 3) * 4;
-  save(); xf(14, 34 + hy, 1, 1, 18 + es); oval(-8, -6, 15, 30, CREAM); restore();
-  save(); xf(58, 32 + hy, 1, 1, -14 - es); oval(-7, -6, 15, 30, CREAM); restore();
+  // 귀: 머리와 구분되게 살구색 + 테두리 + 복슬 결
+  var EAR = col(240, 212, 180), EAR_D = col(200, 158, 118);
+  [[14, 34, 18, -8], [58, 32, -14, -7]].forEach(function (E) {
+    var sgn = E[2] > 0 ? 1 : -1;
+    save(); xf(E[0], E[1] + hy, 1, 1, E[2] + sgn * es);
+    oval(E[3] - 1.2, -7.2, 17.4, 32.4, EAR_D); oval(E[3], -6, 15, 30, EAR); oval(E[3] + 4, 2, 7, 17, col(255, 175, 180, 0.43));
+    [[1, 10], [6, 16], [2, 21]].forEach(function (c) { strokeCurve([E[3] + c[0] + 0.6, c[1] + 2.5], [E[3] + c[0] + 2, c[1] - 0.3], [E[3] + c[0] + 5, c[1] - 0.3], [E[3] + c[0] + 6.4, c[1] + 2.5], 1.1, EAR_D); });
+    restore();
+  });
   oval(26, 14 + hy, 16, 8, col(255, 255, 255, 0.47));
   // ---- 얼굴 표정 ----
   var mood = o.mood || 'smile';
@@ -1192,9 +1199,16 @@ function wxFx(wx, swayT) {
 }
 function dogPaw(cx, cy, rot, up, FUR, FUR_S, PINK_D, DINK, sc) {
   save(); xf(cx, cy, 1, 1, rot); if (sc) xf(0, 0, sc, sc, 0);
-  oval(-7.5, -10.5, 15, 21, FUR_S); oval(-7, -10, 14, 20, FUR); oval(-8, up ? 6 : -14, 16, 8, PINK_D);
-  var ny = up ? -8.5 : 7.5;
-  oval(-4.5, ny, 2, 2, DINK); oval(-1, ny + (up ? -0.7 : 0.7), 2, 2, DINK); oval(2.5, ny, 2, 2, DINK);
+  if (up) {
+    // 들어 올린 손: 손바닥(분홍 젤리)이 크게 보이게
+    oval(-8, 8, 16, 9, PINK_D); oval(-9.5, -11.5, 19, 23, col(190, 178, 168)); oval(-8.5, -10.5, 17, 21, FUR);
+    var pad = col(255, 160, 178);
+    oval(-5, -1.5, 10, 9, pad); oval(-7.2, -7.5, 3.8, 4.6, pad); oval(-3.4, -9.6, 3.8, 4.6, pad); oval(0.2, -9.6, 3.8, 4.6, pad); oval(3.8, -7.5, 3.8, 4.6, pad);
+    oval(-2.5, 0, 3.5, 2.2, col(255, 255, 255, 0.59));
+    restore(); return;
+  }
+  oval(-7.5, -10.5, 15, 21, FUR_S); oval(-7, -10, 14, 20, FUR); oval(-8, -14, 16, 8, PINK_D);
+  oval(-4.5, 7.5, 2, 2, DINK); oval(-1, 8.2, 2, 2, DINK); oval(2.5, 7.5, 2, 2, DINK);
   restore();
 }
 function climbBody(cl, walking, swayT, FUR, FUR_S, PINK, PINK_D, DINK) {
@@ -1210,13 +1224,13 @@ function climbBody(cl, walking, swayT, FUR, FUR_S, PINK, PINK_D, DINK) {
 }
 function climbPaws(cl, walking, swayT, wallRight, FUR, FUR_S, PINK_D, DINK) {
   var wave = walking ? 0 : Math.sin(swayT * 7);
-  var lx = 9, ly = 13 - cl * 6, rx = 91, ry = 13 + cl * 6, lr = -30, rr = 30;
+  var lx = 4, ly = 8 - cl * 6, rx = 96, ry = 8 + cl * 6, lr = -22, rr = 22;
   if (!walking) {
-    if (wallRight) { lx = 3 + wave * 3; ly = 37; lr = -70 + wave * 25; }
-    else { rx = 97 - wave * 3; ry = 37; rr = 70 - wave * 25; }
+    if (wallRight) { lx = -2 + wave * 3; ly = 30; lr = -35 + wave * 25; }
+    else { rx = 102 - wave * 3; ry = 30; rr = 35 - wave * 25; }
   }
-  dogPaw(lx, ly, lr, true, FUR, FUR_S, PINK_D, DINK, 0.6);
-  dogPaw(rx, ry, rr, true, FUR, FUR_S, PINK_D, DINK, 0.6);
+  dogPaw(lx, ly, lr, true, FUR, FUR_S, PINK_D, DINK, 1);
+  dogPaw(rx, ry, rr, true, FUR, FUR_S, PINK_D, DINK, 1);
 }
 
 var nearNow = false, moodTemp = null, moodUntil = 0;
