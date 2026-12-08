@@ -314,9 +314,7 @@ function buildAnswer(question, text, targets, url) {
   n.links = [];
   targets.slice(0, 1).forEach(function (t) { n.buttons.push(['열기 · ' + short(t.label, 10), openTarget(t)]); try { n.links.push(['열기 · ' + short(t.label, 16), linkFor(t.path)]); } catch (e) { } });
   if (url) { n.buttons.push(['열기', function () { sh('open ' + q(url)); }]); try { n.links.push(['열기', $.NSURL.URLWithString(url)]); } catch (e) { } }
-  try { n.links.push(['Claude로', $.NSURL.URLWithString('https://claude.ai/new?q=' + encodeURIComponent(question))]); } catch (e) { }
   n.buttons.push(['이어서 묻기', function () { showInput(); }]);
-  n.buttons.push(['Claude로', function () { openClaude(question); }]);
   return n;
 }
 function showNow(n) {
@@ -702,7 +700,7 @@ function noKeyAnswer(question) {
 // 대박 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '8.3';
+var VERSION = '8.4';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
