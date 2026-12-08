@@ -348,6 +348,7 @@ function findCommand(term) {
     var parts = out.split('@@C@@'), seen = {}, hits = [];
     (parts[0] + '\n' + (parts[1] || '')).split('\n').forEach(function (l) { l = l.trim(); if (l.charAt(0) === '/' && !seen[l] && hits.length < 300) { seen[l] = 1; hits.push(l); } });
     asking = false; bubble = null; if (jumpY === 0) jumpV = 520;
+    try { inputPanel.orderOut($()); } catch (e) { }
     if (!chatVisible()) showChat();
     var isDir = {};
     if (hits.length) (sh('for f in ' + hits.map(q).join(' ') + '; do [ -d "$f" ] && echo "$f"; done; true') || '').split('\n').forEach(function (l) { if (l) isDir[l] = 1; });
@@ -447,11 +448,11 @@ function ask(question) {
   var ft = folderTerm(question);
   if (ft !== null) { findCommand(ft); return; }
   var site = null; try { site = siteCommand(question); } catch (e) { }
-  if (site) { bubble = null; if (chatVisible()) chatAddPet(site); else showNow(site); if (jumpY === 0) jumpV = 520; return; }
+  if (site) { bubble = null; if (chatVisible()) chatAddPet(site); else { showNow(site); inputAnswered(); } if (jumpY === 0) jumpV = 520; return; }
   asking = true;
   bubble = '음… 찾아보는 중이야'; bubbleEnd = Date.now() + 100000; if (jumpY === 0) jumpV = 520;
   if (chatVisible()) chatThink('음… 생각하는 중이야');
-  var finish = function (n) { asking = false; bubble = null; if (chatVisible()) { chatAddPet(n); if (jumpY === 0) jumpV = 520; } else showNow(n); };
+  var finish = function (n) { asking = false; bubble = null; if (chatVisible()) { chatAddPet(n); if (jumpY === 0) jumpV = 520; } else { showNow(n); inputAnswered(); } };
   var keyOk = hasKey();
   if (!keyOk && tryLocal(question, finish)) return;
   if (!keyOk) {
@@ -701,7 +702,7 @@ function noKeyAnswer(question) {
 // 대박 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '8.0';
+var VERSION = '8.1';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -914,6 +915,7 @@ ObjC.registerSubclass({
     'sideBottom:': { types: ['void', ['id']], implementation: function () { setSide('bottom'); } },
     'sideTop:': { types: ['void', ['id']], implementation: function () { setSide('top'); } },
     'sideHalf:': { types: ['void', ['id']], implementation: function () { cfg.half = cfg.half === false; saveCfg(); syncMenu(); sayText(cfg.half ? '절반만 다닐게!' : '끝에서 끝까지 다닐게!'); } },
+    'chatLog:': { types: ['void', ['id']], implementation: function () { showChat(); } },
     'digNow:': { types: ['void', ['id']], implementation: function () { forceWork('dig'); } },
     'workAny:': { types: ['void', ['id']], implementation: function () { forceWork('any'); } },
     'workHammer:': { types: ['void', ['id']], implementation: function () { forceWork('hammer'); } },
@@ -957,6 +959,7 @@ var miDog = item('강아지 · 대박이', 'charDog:'), miGecko = item('도마�
 var workMenu = $.NSMenu.alloc.initWithTitle('작업 시키기'), miWork = item('작업 시키기', null);
 workMenu.addItem(item('아무거나', 'workAny:'));
 [['dig', '삽질', 'digNow:'], ['hammer', '망치질', 'workHammer:'], ['survey', '측량', 'workSurvey:'], ['inspect', '안전점검', 'workInspect:'], ['barrow', '손수레', 'workBarrow:'], ['radio', '무전', 'workRadio:']].forEach(function (w) { workMenu.addItem(item(w[1], w[2])); });
+petMenu.addItem(item('대화 기록 보기', 'chatLog:'));
 miWork.setSubmenu(workMenu); petMenu.addItem(miWork);
 var sideMenu = $.NSMenu.alloc.initWithTitle('다니는 곳'), miSideItem = item('다니는 곳', null), miSides = [];
 [['right', '오른쪽 벽', 'sideRight:'], ['left', '왼쪽 벽', 'sideLeft:'], ['bottom', '바닥 (아래쪽)', 'sideBottom:'], ['top', '천장 (위쪽)', 'sideTop:']].forEach(function (d) { var mi = item(d[1], d[2]); miSides.push([d[0], mi]); sideMenu.addItem(mi); });
@@ -1913,7 +1916,7 @@ function handleClick(lx, ly, right, e) {
 // 검색창 단축키: Control(또는 Option) 두 번 빠르게, 또는 ⌃⇧H
 var hkPrev = false, hkBroken = false, tapDown = false, tapDirty = false, tapStart = 0, lastTap = 0;
 function hotkeyName() { return cfg.hotkey === 'opt2' ? 'Option 두 번' : cfg.hotkey === 'combo' ? '⌃⇧H' : 'Control 두 번'; }
-function openSearchFromKey() { if (hidden) toggleHide(); showChat(); }
+function openSearchFromKey() { if (hidden) toggleHide(); showInput(); }
 function hotkeyTick() {
   try {
     var mods = $.NSEvent.modifierFlags, hk = cfg.hotkey || 'ctrl2';
@@ -2219,7 +2222,8 @@ function tick() {
     if (vert) { if (half) minY = Math.max(minY, vf.size.height * 0.5 - PH * 0.3); var wx0 = side === 'left' ? minX : maxX; x += (wx0 - x) * Math.min(1, dt * 4); }
     else { if (half) minX = Math.max(minX, vf.origin.x + vf.size.width * 0.5); var wy0 = side === 'top' ? minY : maxY; yd += (wy0 - yd) * Math.min(1, dt * 4); targetY = yd; }
   }
-  inputOpen = chatVisible();
+  if (inputPanel.isVisible && !inputPanel.isKeyWindow && Date.now() - inputAt > 800 && !asking) inputPanel.orderOut($());   // 바깥 클릭하면 닫기
+  inputOpen = chatVisible() || !!inputPanel.isVisible;
   var idle = !talking && !cfg.sleep && !inputOpen && !cur && !menuOpen && !dragging;
   if (!prank && idle && !near && now > nextPrank) startPrank(m, md, minY, maxY);
   if (prank && !menuOpen) prankStep(dt, m, md, minY, maxY);
@@ -2414,29 +2418,43 @@ var inputView = $.NSView.alloc.initWithFrame(rc(0, 0, IW, IH));
 inputView.addSubview(inputBg); inputView.addSubview(inputField); inputView.addSubview(inputTitle);
 inputPanel.setContentView(inputView);
 
-function showInput() { showChat(); }
-function showInputOld() {
-  try { moodFor('happy', 1.5); } catch (e) { }
-  if (cfg.sleep) { }
-  bubble = null;
-  var sx = bubbleRight ? winX + bodyC.x + bodyC.rx + 2 : winX + bodyC.x - bodyC.rx - 2 - IW, sy = winY + (H - bodyC.y) - IH / 2;
-  inputBg.setImage(bubbleRight ? inputImgL : inputImgR);
-  var l = bubbleRight ? 12 : 0;
-  inputField.setFrame(rc(14 + l, IH - 62, IW - 46, 26)); inputTitle.setFrame(rc(14 + l, IH - 28, IW - 40, 18));
-  inputPanel.setFrameOrigin(pt(Math.max(vf.origin.x, sx), Math.max(vf.origin.y, sy)));
-  inputField.setStringValue('');
+// 검색: 대박이 아래(공간 없으면 위) 말풍선 입력칸, 대답은 대박이 말풍선으로. '종료'까지 대화 이어짐
+function inputTitleText() {
   var pj = curProject(), turns = (pj.history || []).length;
-  inputTitle.setStringValue((pj.id !== 'general' ? '[' + pj.name + '] ' : '') + (turns ? '이어서 물어봐! (대화 ' + turns + '개 기억 중)' : petCall() + '에게 물어봐!'));
+  return (pj.id !== 'general' ? '[' + pj.name + '] ' : '') + (turns ? '이어서 물어봐! (대화 ' + turns + '개 기억 중)' : petCall() + '에게 물어봐!');
+}
+function showInput() {
+  if (chatVisible()) { showChat(); return; }
+  try { moodFor('happy', 1.5); } catch (e) { }
+  bubble = null;
+  var cxs = winX + bodyC.x, petBottom = winY + (H - (bodyC.y + bodyC.ry)), petTop = winY + (H - (bodyC.y - bodyC.ry));
+  var sx = cxs - IW / 2, sy = petBottom - IH - 4;
+  if (sy < vf.origin.y) sy = petTop + 4;
+  inputBg.setImage(inputImgR);
+  inputField.setFrame(rc(14, IH - 62, IW - 46, 26)); inputTitle.setFrame(rc(14, IH - 28, IW - 40, 18));
+  inputPanel.setFrameOrigin(pt(Math.max(vf.origin.x, Math.min(vf.origin.x + vf.size.width - IW, sx)), Math.max(vf.origin.y, Math.min(vf.origin.y + vf.size.height - IH, sy))));
+  if (!inputPanel.isVisible) inputField.setStringValue('');
+  inputTitle.setStringValue(inputTitleText());
   app.activateIgnoringOtherApps(true);
   inputPanel.makeKeyAndOrderFront($());
   inputPanel.makeFirstResponder(inputField);
-  inputOpen = true; inputAt = Date.now();
+  inputAt = Date.now();
 }
 function submitAsk() {
   var t = String(inputField.stringValue.js || '').trim();
-  inputPanel.orderOut($()); inputOpen = false;
-  if (t) ask(t);
+  inputField.setStringValue('');
+  if (!t) return;
+  if (/^\s*종료\s*[.!]?\s*$/.test(t)) {
+    var p = curProject(); p.history = []; saveProjects();
+    try { chatLog = []; renderChat(); } catch (e) { }
+    inputPanel.orderOut($());
+    sayText('대화 끝! 또 불러 줘~');
+    return;
+  }
+  inputTitle.setStringValue('음… 생각 중이야 (' + (t.length > 14 ? t.slice(0, 14) + '…' : t) + ')');
+  ask(t);
 }
+function inputAnswered() { try { if (inputPanel.isVisible) inputTitle.setStringValue(inputTitleText()); } catch (e) { } }
 
 // ---------- 자동 업데이트 ----------
 
