@@ -448,11 +448,11 @@ function ask(question) {
   var ft = folderTerm(question);
   if (ft !== null) { findCommand(ft); return; }
   var site = null; try { site = siteCommand(question); } catch (e) { }
-  if (site) { bubble = null; if (chatVisible()) chatAddPet(site); else { showNow(site); inputAnswered(); } if (jumpY === 0) jumpV = 520; return; }
+  if (site) { bubble = null; if (chatVisible()) chatAddPet(site); else if (!inputAnswered(site)) showNow(site); if (jumpY === 0) jumpV = 520; return; }
   asking = true;
   bubble = '음… 찾아보는 중이야'; bubbleEnd = Date.now() + 100000; if (jumpY === 0) jumpV = 520;
   if (chatVisible()) chatThink('음… 생각하는 중이야');
-  var finish = function (n) { asking = false; bubble = null; if (chatVisible()) { chatAddPet(n); if (jumpY === 0) jumpV = 520; } else { showNow(n); inputAnswered(); } };
+  var finish = function (n) { asking = false; bubble = null; if (chatVisible()) { chatAddPet(n); if (jumpY === 0) jumpV = 520; } else if (!inputAnswered(n)) showNow(n); };
   var keyOk = hasKey();
   if (!keyOk && tryLocal(question, finish)) return;
   if (!keyOk) {
@@ -702,7 +702,7 @@ function noKeyAnswer(question) {
 // 대박 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '8.2';
+var VERSION = '8.3';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -915,6 +915,7 @@ ObjC.registerSubclass({
     'sideBottom:': { types: ['void', ['id']], implementation: function () { setSide('bottom'); } },
     'sideTop:': { types: ['void', ['id']], implementation: function () { setSide('top'); } },
     'sideHalf:': { types: ['void', ['id']], implementation: function () { cfg.half = cfg.half === false; saveCfg(); syncMenu(); sayText(cfg.half ? '절반만 다닐게!' : '끝에서 끝까지 다닐게!'); } },
+    'binBtn:': { types: ['void', ['id']], implementation: function (sender) { binBtn(sender); } },
     'chatLog:': { types: ['void', ['id']], implementation: function () { showChat(); } },
     'digNow:': { types: ['void', ['id']], implementation: function () { forceWork('dig'); } },
     'workAny:': { types: ['void', ['id']], implementation: function () { forceWork('any'); } },
@@ -2380,17 +2381,18 @@ ObjC.registerSubclass({
   superclass: 'NSPanel',
   methods: { 'canBecomeKeyWindow': { types: ['bool', []], implementation: function () { return true; } } }
 });
-var IW = 310, IH = 96;
+// 말풍선 하나에 대답 + 버튼 + 입력칸 (창이 나뉘지 않음)
+var IW = 350, IH = 96, inputTailLeft = false, binButtons = [], binBtnViews = [];
 var inputOpen = false, inputAt = 0;
 var inputPanel = $.HyeminInputPanel.alloc.initWithContentRectStyleMaskBackingDefer(rc(0, 0, IW, IH), 0, 2, false);
 inputPanel.setOpaque(false); inputPanel.setBackgroundColor($.NSColor.clearColor); inputPanel.setHasShadow(true); inputPanel.setLevel(4);
 inputPanel.setHidesOnDeactivate(false);
 var inputBg = $.NSImageView.alloc.initWithFrame(rc(0, 0, IW, IH));
-function inputImage(tailLeft) {
-  var img = $.NSImage.alloc.initWithSize($.NSMakeSize(IW, IH));
+function inputImage(tailLeft, h, ansVisible) {
+  var img = $.NSImage.alloc.initWithSize($.NSMakeSize(IW, h));
   img.lockFocusFlipped(true);
-  var l = tailLeft ? 12 : 0, w = IW - 12, ty = IH / 2;
-  var p = $.NSBezierPath.bezierPathWithRoundedRectXRadiusYRadius(rc(l + 1.5, 1.5, w - 3, IH - 3), 12, 12);
+  var l = tailLeft ? 12 : 0, w = IW - 12, ty = h - 48;
+  var p = $.NSBezierPath.bezierPathWithRoundedRectXRadiusYRadius(rc(l + 1.5, 1.5, w - 3, h - 3), 12, 12);
   var tail = $.NSBezierPath.bezierPath;
   if (tailLeft) { tail.moveToPoint(pt(l + 2, ty - 9)); tail.lineToPoint(pt(1, ty)); tail.lineToPoint(pt(l + 2, ty + 9)); }
   else { tail.moveToPoint(pt(w - 2, ty - 9)); tail.lineToPoint(pt(IW - 1, ty)); tail.lineToPoint(pt(w - 2, ty + 9)); }
@@ -2398,23 +2400,70 @@ function inputImage(tailLeft) {
   col(255, 177, 92).setStroke; p.setLineWidth(3); p.stroke; tail.setLineWidth(3); tail.stroke;
   WHITE.setFill; p.fill; tail.fill;
   $.NSBezierPath.fillRect(tailLeft ? rc(l, ty - 8, 5, 16) : rc(w - 5, ty - 8, 5, 16));
-  col(255, 210, 160).setFill; $.NSBezierPath.fillRect(rc(l + 16, 62, w - 32, 1.5));
-  $('엔터: 묻기 · Esc: 닫기 · 폴드+이름: 파일 찾기').drawAtPointWithAttributes(pt(l + 14, 70), attrs($.NSFont.systemFontOfSize(10.5), col(150, 140, 130)));
+  if (ansVisible) { col(255, 230, 205).setFill; $.NSBezierPath.fillRect(rc(l + 16, h - 70, w - 32, 1)); }
+  col(255, 210, 160).setFill; $.NSBezierPath.fillRect(rc(l + 16, h - 34, w - 32, 1.5));
+  $('엔터: 묻기 · 폴더+이름: 파일 찾기 · 종료: 대화 끝').drawAtPointWithAttributes(pt(l + 14, h - 26), attrs($.NSFont.systemFontOfSize(10.5), col(150, 140, 130)));
   img.unlockFocus;
   return img;
 }
-var inputImgR = inputImage(false), inputImgL = inputImage(true);
-inputBg.setImage(inputImgR);
-var inputField = $.NSTextField.alloc.initWithFrame(rc(14, IH - 62, IW - 46, 26));
+var inputField = $.NSTextField.alloc.initWithFrame(rc(14, 36, IW - 46, 26));
 inputField.setBezeled(false); inputField.setBordered(false); inputField.setDrawsBackground(false); inputField.setFocusRingType(1);
 inputField.setFont($.NSFont.systemFontOfSize(15)); inputField.setTextColor(INK);
 inputField.setTarget(handler); inputField.setAction('submitAsk:');
 var inputTitle = $.NSTextField.alloc.initWithFrame(rc(14, IH - 28, IW - 40, 18));
 inputTitle.setBezeled(false); inputTitle.setBordered(false); inputTitle.setDrawsBackground(false); inputTitle.setEditable(false); inputTitle.setSelectable(false);
 inputTitle.setFont(fSmallB); inputTitle.setTextColor(col(176, 82, 12)); inputTitle.cell.setLineBreakMode(4);
+var ansScroll = $.NSScrollView.alloc.initWithFrame(rc(14, 72, IW - 46, 10));
+ansScroll.setHasVerticalScroller(true); ansScroll.setBorderType(0); ansScroll.setDrawsBackground(false); ansScroll.setHidden(true);
+var ansText = $.NSTextView.alloc.initWithFrame(rc(0, 0, IW - 46, 10));
+ansText.setEditable(false); ansText.setSelectable(true); ansText.setDrawsBackground(false); ansText.textContainer.setWidthTracksTextView(true);
+ansText.setTextContainerInset($.NSMakeSize(0, 2));
+ansScroll.setDocumentView(ansText);
 var inputView = $.NSView.alloc.initWithFrame(rc(0, 0, IW, IH));
-inputView.addSubview(inputBg); inputView.addSubview(inputField); inputView.addSubview(inputTitle);
+inputView.addSubview(inputBg); inputView.addSubview(inputField); inputView.addSubview(inputTitle); inputView.addSubview(ansScroll);
 inputPanel.setContentView(inputView);
+var ansShown = false;
+// 말풍선 크기 다시 잡기 (대답 길이에 맞춤, 최대 240)
+function layoutInput() {
+  var l = inputTailLeft ? 12 : 0, bw = IW - 46, ansH = 0, btnH = binBtnViews.length ? 30 : 0;
+  if (ansShown) {
+    ansText.setFrameSize($.NSMakeSize(bw, 10));
+    ansText.layoutManager.ensureLayoutForTextContainer(ansText.textContainer);
+    ansH = Math.min(240, Math.ceil(ansText.layoutManager.usedRectForTextContainer(ansText.textContainer).size.height) + 6);
+  }
+  IH = 72 + (ansShown ? ansH + btnH + 10 : 0) + 34;
+  inputPanel.setContentSize($.NSMakeSize(IW, IH));
+  inputView.setFrame(rc(0, 0, IW, IH)); inputBg.setFrame(rc(0, 0, IW, IH));
+  inputBg.setImage(inputImage(inputTailLeft, IH, ansShown));
+  inputField.setFrame(rc(14 + l, 36, bw, 26));
+  inputTitle.setFrame(rc(14 + l, IH - 28, IW - 40, 18));
+  ansScroll.setHidden(!ansShown);
+  if (ansShown) {
+    ansScroll.setFrame(rc(14 + l, 72 + btnH + 4, bw, ansH));
+    binBtnViews.forEach(function (b, i) { b.setFrameOrigin(pt(14 + l + binBtnViews.slice(0, i).reduce(function (a, v) { return a + v.frame.size.width + 6; }, 0), 76)); });
+  }
+  placeInput();
+}
+function placeInput() {
+  var petCY = winY + (H - bodyC.y);
+  var sx = inputTailLeft ? winX + bodyC.x + bodyC.rx * 0.6 : winX + bodyC.x - bodyC.rx * 0.6 - IW, sy = petCY - 48;
+  inputPanel.setFrameOrigin(pt(Math.max(vf.origin.x, Math.min(vf.origin.x + vf.size.width - IW, sx)), Math.max(vf.origin.y, Math.min(vf.origin.y + vf.size.height - IH, sy))));
+}
+function showAnswerIn(n) {
+  var ms = $.NSMutableAttributedString.alloc.init;
+  if (n.who) ms.appendAttributedString($.NSAttributedString.alloc.initWithStringAttributes($(n.who + '\n'), attrs($.NSFont.boldSystemFontOfSize(14), INK)));
+  ms.appendAttributedString($.NSAttributedString.alloc.initWithStringAttributes($(n.text || ''), attrs($.NSFont.systemFontOfSize(13), INK)));
+  ansText.textStorage.setAttributedString(ms);
+  binBtnViews.forEach(function (b) { b.removeFromSuperview; }); binBtnViews = [];
+  binButtons = (n.buttons || []).filter(function (b) { return b[0] !== '이어서 묻기'; }).slice(0, 4);
+  binButtons.forEach(function (b, i) {
+    var bt = $.NSButton.alloc.initWithFrame(rc(0, 0, 10, 24));
+    bt.setTitle(b[0]); bt.setBezelStyle(1); bt.setTag(i); bt.setTarget(handler); bt.setAction('binBtn:'); bt.sizeToFit;
+    inputView.addSubview(bt); binBtnViews.push(bt);
+  });
+  ansShown = true; layoutInput();
+  ansText.scrollRangeToVisible($.NSMakeRange(0, 0));
+}
 
 // 검색: 대박이 아래(공간 없으면 위) 말풍선 입력칸, 대답은 대박이 말풍선으로. '종료'까지 대화 이어짐
 function inputTitleText() {
@@ -2425,14 +2474,13 @@ function showInput() {
   if (chatVisible()) { showChat(); return; }
   try { moodFor('happy', 1.5); } catch (e) { }
   bubble = null;
-  var cxs = winX + bodyC.x, petBottom = winY + (H - (bodyC.y + bodyC.ry)), petTop = winY + (H - (bodyC.y - bodyC.ry));
-  var sx = cxs - IW / 2, sy = petBottom - IH - 4;
-  if (sy < vf.origin.y) sy = petTop + 4;
-  inputBg.setImage(inputImgR);
-  inputField.setFrame(rc(14, IH - 62, IW - 46, 26)); inputTitle.setFrame(rc(14, IH - 28, IW - 40, 18));
-  inputPanel.setFrameOrigin(pt(Math.max(vf.origin.x, Math.min(vf.origin.x + vf.size.width - IW, sx)), Math.max(vf.origin.y, Math.min(vf.origin.y + vf.size.height - IH, sy))));
-  if (!inputPanel.isVisible) inputField.setStringValue('');
-  inputTitle.setStringValue(inputTitleText());
+  if (!inputPanel.isVisible) {
+    inputField.setStringValue(''); ansShown = false;
+    binBtnViews.forEach(function (b) { b.removeFromSuperview; }); binBtnViews = [];
+    inputTailLeft = bubbleRight;
+    inputTitle.setStringValue(inputTitleText());
+    layoutInput();
+  }
   app.activateIgnoringOtherApps(true);
   inputPanel.makeKeyAndOrderFront($());
   inputPanel.makeFirstResponder(inputField);
@@ -2449,10 +2497,12 @@ function submitAsk() {
     sayText('대화 끝! 또 불러 줘~');
     return;
   }
-  inputTitle.setStringValue('음… 생각 중이야 (' + (t.length > 14 ? t.slice(0, 14) + '…' : t) + ')');
+  inputTitle.setStringValue('Q. ' + (t.length > 24 ? t.slice(0, 24) + '…' : t));
+  showAnswerIn({ text: '음… 생각 중이야', buttons: [] });
   ask(t);
 }
-function inputAnswered() { try { if (inputPanel.isVisible) inputTitle.setStringValue(inputTitleText()); } catch (e) { } }
+function binBtn(sender) { var b = binButtons[sender.tag]; if (b) try { b[1](); } catch (e) { } }
+function inputAnswered(n) { try { if (inputPanel.isVisible && n) { showAnswerIn(n); return true; } } catch (e) { } return false; }
 
 // ---------- 자동 업데이트 ----------
 
