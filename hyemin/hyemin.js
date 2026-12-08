@@ -614,7 +614,7 @@ function noKeyAnswer(question) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '7.4';
+var VERSION = '7.5';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -1195,7 +1195,11 @@ function drawDog(ox, oy, k, o) {
   if (o.wx === 'snow' || o.wx === 'cold') wxScarf(o.swayT);
   wxFx(o.wx || '', o.swayT);
   if (!o.climb && o.dig >= 0) digScene(o.dig, o.digN || 0, PINK_D, FUR, FUR_S);
-  else if (!o.climb && dogOutfit === 'safety') { var sw2 = Math.sin(o.swayT * 2) * 1.5; shovel(99 + sw2, -8, 82, 106, false); holdAt(66, 75, 99 + sw2, -8, 82, 106, 0.66, FUR, FUR_S, PINK_D); }
+  else if (!o.climb && dogOutfit === 'safety') {
+    // 삽날을 땅에 꽂고 손잡이에 손을 얹어 기대 서기
+    var sw2 = Math.sin(o.swayT * 1.6) * 1.2;
+    oval(79, 103, 18, 4, col(0, 0, 0, 0.24)); shovel(95 + sw2, 40, 88, 108, false); holdAt(66, 78, 95 + sw2, 40, 88, 108, 0.12, FUR, FUR_S, PINK_D);
+  }
   if (o.climb) climbPaws(cl, o.walking, o.swayT, o.wallRight, FUR, FUR_S, PINK_D, DINK);
   restore();
 }
