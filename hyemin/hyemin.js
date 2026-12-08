@@ -547,7 +547,7 @@ function tryLocal(question, finish) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '6.8';
+var VERSION = '6.9';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -1060,17 +1060,9 @@ function drawDog(ox, oy, k, o) {
   save();
   xf(50, 31 + bob, 1.6, 1.6, 0); xf(-35.5, -35.5 - bob, 1, 1, 0);
   var hy = bob + (o.sleeping ? 4 : 0);
+  dogEars(hy, o.swayT, o.sleeping, FUR, FUR_S);   // 머리 뒤에 귀 (한쪽은 쫑긋, 한쪽은 반만 접힘)
   puff(FUR_S, 36, 36 + hy, 25, 16, 3.2, 0.2); puff(FUR, 35.5, 35.5 + hy, 24, 16, 3, 0.45);
   var es = Math.sin(o.swayT * 3) * 4;
-  // 귀: 머리와 구분되게 살구색 + 테두리 + 복슬 결
-  var EAR = col(240, 212, 180), EAR_D = col(200, 158, 118);
-  [[14, 34, 18, -8], [58, 32, -14, -7]].forEach(function (E) {
-    var sgn = E[2] > 0 ? 1 : -1;
-    save(); xf(E[0], E[1] + hy, 1, 1, E[2] + sgn * es);
-    oval(E[3] - 1.2, -7.2, 17.4, 32.4, EAR_D); oval(E[3], -6, 15, 30, EAR); oval(E[3] + 4, 2, 7, 17, col(255, 175, 180, 0.43));
-    [[1, 10], [6, 16], [2, 21]].forEach(function (c) { strokeCurve([E[3] + c[0] + 0.6, c[1] + 2.5], [E[3] + c[0] + 2, c[1] - 0.3], [E[3] + c[0] + 5, c[1] - 0.3], [E[3] + c[0] + 6.4, c[1] + 2.5], 1.1, EAR_D); });
-    restore();
-  });
   oval(26, 14 + hy, 16, 8, col(255, 255, 255, 0.47));
   // ---- 얼굴 표정 ----
   var mood = o.mood || 'smile';
@@ -1269,6 +1261,30 @@ function wxFx(wx, swayT) {
     oval(82 + dx, -10, 18, 13, cc); oval(92 + dx, -16, 18, 18, cc); oval(102 + dx, -10, 16, 13, cc); cc.setFill; $.NSBezierPath.fillRect(rc(88 + dx, -6, 24, 9));
     if (wx === 'fog') { strokeLine([[0, 60 + dx], [30, 60 + dx]], 3, col(230, 235, 240, 0.47)); strokeLine([[70, 70 - dx], [104, 70 - dx]], 3, col(230, 235, 240, 0.47)); }
   }
+}
+// 귀: 얼굴과 같은 흰 털. 왼쪽은 쫑긋, 오른쪽은 반쯤 서서 끝이 접힘
+function bezPath(start, segs) {
+  var p = $.NSBezierPath.bezierPath; p.moveToPoint(pt(start[0], start[1]));
+  segs.forEach(function (c) { p.curveToPointControlPoint1ControlPoint2(pt(c[4], c[5]), pt(c[0], c[1]), pt(c[2], c[3])); });
+  p.closePath; return p;
+}
+function dogEars(hy, swayT, sleeping, FUR, FUR_S) {
+  var wig = Math.sin(swayT * 3) * 3 + (sleeping ? 12 : 0), inner = col(255, 175, 185, 0.27), fold = col(238, 232, 224);
+  var L = function () { return bezPath([-9, 4], [[-12, -8, -10, -22, -6, -30], [-3, -33, 1, -31, 3, -26], [7, -16, 9, -6, 8, 4]]); };
+  save(); xf(15, 21 + hy, 1, 1, -wig - 8); xf(0, 0, 0.85, 0.6, 0);
+  save(); xf(0, 0, 1.12, 1.06, 0); FUR_S.setFill; L().fill; restore();
+  FUR.setFill; L().fill;
+  inner.setFill; bezPath([-5, 2], [[-7, -8, -6, -18, -4, -24], [-1, -25, 1, -22, 2, -18], [4, -10, 4, -3, 3, 2]]).fill;
+  restore();
+  var R = function () { return bezPath([-9, 4], [[-9, -6, -6, -14, -1, -17], [4, -18, 8, -12, 9, 4]]); };
+  save(); xf(57, 20 + hy, 1, 1, wig * 0.6 + 8); xf(0, 0, 0.85, 0.68, 0);
+  save(); xf(0, 0, 1.1, 1.08, 0); FUR_S.setFill; R().fill; restore();
+  FUR.setFill; R().fill;
+  inner.setFill; bezPath([-5, 2], [[-5, -5, -3, -10, 0, -12], [3, -12, 5, -6, 5, 2]]).fill;
+  var fl = Math.sin(swayT * 4) * 2;
+  var fp = bezPath([-3, -16], [[2, -20, 9, -19, 13, -13], [16, -8, 16 + fl, -3, 14 + fl, 1], [10, -3, 5, -9, -3, -16]]);
+  fold.setFill; fp.fill; fp.setLineWidth(1.4); FUR_S.setStroke; fp.stroke;
+  restore();
 }
 function dogPaw(cx, cy, rot, up, FUR, FUR_S, PINK_D, DINK, sc) {
   save(); xf(cx, cy, 1, 1, rot); if (sc) xf(0, 0, sc, sc, 0);
