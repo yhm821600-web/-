@@ -614,7 +614,7 @@ function noKeyAnswer(question) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '7.5';
+var VERSION = '7.6';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -812,7 +812,13 @@ ObjC.registerSubclass({
     'outPink:': { types: ['void', ['id']], implementation: function () { setOutfit('pink'); } },
     'outHood:': { types: ['void', ['id']], implementation: function () { setOutfit('hood'); } },
     'outDaily:': { types: ['void', ['id']], implementation: function () { setOutfit('daily'); } },
-    'digNow:': { types: ['void', ['id']], implementation: function () { forceDig(); } },
+    'digNow:': { types: ['void', ['id']], implementation: function () { forceWork('dig'); } },
+    'workAny:': { types: ['void', ['id']], implementation: function () { forceWork('any'); } },
+    'workHammer:': { types: ['void', ['id']], implementation: function () { forceWork('hammer'); } },
+    'workSurvey:': { types: ['void', ['id']], implementation: function () { forceWork('survey'); } },
+    'workInspect:': { types: ['void', ['id']], implementation: function () { forceWork('inspect'); } },
+    'workBarrow:': { types: ['void', ['id']], implementation: function () { forceWork('barrow'); } },
+    'workRadio:': { types: ['void', ['id']], implementation: function () { forceWork('radio'); } },
     'charDog:': { types: ['void', ['id']], implementation: function () { setChar('dog'); } },
     'charGecko:': { types: ['void', ['id']], implementation: function () { setChar('gecko'); } },
     'fixOn:': { types: ['void', ['id']], implementation: function () { setFixed(true); } },
@@ -846,7 +852,10 @@ miProjects.setSubmenu(projMenu); petMenu.addItem(miProjects);
 var miSleep = item('잠자기', 'sleep:'); petMenu.addItem(miSleep);
 var charMenu = $.NSMenu.alloc.initWithTitle('캐릭터'), miCharItem = item('캐릭터', null);
 var miDog = item('강아지 · 대박이', 'charDog:'), miGecko = item('도마뱀 · 혜민이', 'charGecko:');
-petMenu.addItem(item('삽질 시키기', 'digNow:'));
+var workMenu = $.NSMenu.alloc.initWithTitle('작업 시키기'), miWork = item('작업 시키기', null);
+workMenu.addItem(item('아무거나', 'workAny:'));
+[['dig', '삽질', 'digNow:'], ['hammer', '망치질', 'workHammer:'], ['survey', '측량', 'workSurvey:'], ['inspect', '안전점검', 'workInspect:'], ['barrow', '손수레', 'workBarrow:'], ['radio', '무전', 'workRadio:']].forEach(function (w) { workMenu.addItem(item(w[1], w[2])); });
+miWork.setSubmenu(workMenu); petMenu.addItem(miWork);
 charMenu.addItem(miDog); charMenu.addItem(miGecko); charMenu.addItem($.NSMenuItem.separatorItem);
 var OUTFITS = [['safety', '안전모·형광조끼', 'outSafety:'], ['pink', '분홍 털옷', 'outPink:'], ['hood', '파란 후드티', 'outHood:'], ['daily', '매일 바꿔 입기', 'outDaily:']], miOutfits = [];
 OUTFITS.forEach(function (o) { var mi = item('대박이 옷: ' + o[1], o[2]); miOutfits.push([o[0], mi]); charMenu.addItem(mi); }); miCharItem.setSubmenu(charMenu); petMenu.addItem(miCharItem);
@@ -1194,7 +1203,7 @@ function drawDog(ox, oy, k, o) {
   restore();
   if (o.wx === 'snow' || o.wx === 'cold') wxScarf(o.swayT);
   wxFx(o.wx || '', o.swayT);
-  if (!o.climb && o.dig >= 0) digScene(o.dig, o.digN || 0, PINK_D, FUR, FUR_S);
+  if (!o.climb && o.dig >= 0) workScene(o.act || 'dig', o.dig, o.digN || 0, PINK_D, FUR, FUR_S);
   else if (!o.climb && dogOutfit === 'safety') {
     // 삽날을 땅에 꽂고 손잡이에 손을 얹어 기대 서기
     var sw2 = Math.sin(o.swayT * 1.6) * 1.2;
@@ -1273,6 +1282,103 @@ function shovel(tx, ty, bx, by, dirt) {
 function ease(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
 function lerp(a, b, t) { return a + (b - a) * t; }
 // 삽질: 푹 찌르기 → 흙 퍼 올리기 → 휙 던지기
+// ---------- 건설현장 작업 모션 ----------
+function workScene(act, p, n, PINK_D, FUR, FUR_S) {
+  var A = function (shx, shy, fx, fy, ang) { armFist(shx, shy, fx, fy, ang, FUR, FUR_S, PINK_D); };
+  if (act === 'hammer') hammerScene(p, n, A);
+  else if (act === 'survey') surveyScene(p, n, A, FUR, FUR_S);
+  else if (act === 'inspect') inspectScene(p, n, A);
+  else if (act === 'barrow') barrowScene(p, n, A);
+  else if (act === 'radio') radioScene(p, n, A);
+  else digScene(p, n, PINK_D, FUR, FUR_S);
+}
+function frect(x, y, w, h, c) { c.setFill; $.NSBezierPath.fillRect(rc(x, y, w, h)); }
+function srect(x, y, w, h, lw, c) { var b = $.NSBezierPath.bezierPathWithRect(rc(x, y, w, h)); b.setLineWidth(lw); c.setStroke; b.stroke; }
+function wtext(str, x, y, size, c) { $(str).drawAtPointWithAttributes(pt(x, y), attrs($.NSFont.boldSystemFontOfSize(size), c)); }
+function armFist(shx, shy, fx, fy, ang, FUR, FUR_S, PINK_D) {
+  strokeLine([[shx, shy], [fx, fy]], 9.5, FUR_S); strokeLine([[shx, shy], [fx, fy]], 7.5, FUR);
+  var sl = $.NSBezierPath.bezierPath; sl.moveToPoint(pt(shx, shy)); sl.lineToPoint(pt(shx + (fx - shx) * 0.28, shy + (fy - shy) * 0.28)); sl.setLineWidth(8.5); sl.setLineCapStyle(1); PINK_D.setStroke; sl.stroke;
+  save(); xf(fx, fy, 1, 1, ang);
+  oval(-6.5, -7.5, 13, 15, FUR_S); oval(-5.5, -6.5, 11, 13, FUR);
+  for (var i = -1; i <= 1; i++) strokeLine([[i * 3.2, -6], [i * 3.2, -2]], 1.1, FUR_S);
+  restore();
+}
+// 망치질: 말뚝을 쾅쾅
+function hammerScene(p, n, A) {
+  var sink = Math.min(n + (p > 0.62 ? 1 : 0), 4) * 2.5;
+  epie(101, 106, 13, 5, 180, 180, col(140, 95, 55));
+  frect(97, 84 + sink, 8, 22 - sink, col(200, 150, 90)); srect(97, 84 + sink, 8, 22 - sink, 1.2, col(100, 65, 35)); frect(97, 84 + sink, 8, 3, col(160, 110, 60));
+  var th = p < 0.5 ? lerp(35, -110, ease(p / 0.5)) : p < 0.62 ? lerp(-110, 35, (p - 0.5) / 0.12) : 35;
+  var raise = (35 - th) / 145, fx = 78 - raise * 4, fy = 66 - raise * 12, r = th * Math.PI / 180, dx = Math.cos(r), dy = Math.sin(r);
+  strokeLine([[fx - dx * 6, fy - dy * 6], [fx + dx * 24, fy + dy * 24]], 6.5, col(90, 60, 30)); strokeLine([[fx - dx * 6, fy - dy * 6], [fx + dx * 24, fy + dy * 24]], 4.2, col(205, 150, 85));
+  save(); xf(fx + dx * 27, fy + dy * 27, 1, 1, th);
+  frect(-4.5, -9, 9, 18, col(120, 125, 135)); frect(-4.5, 6, 9, 4, col(80, 85, 95)); frect(-3, -8, 2, 12, col(255, 255, 255, 0.78));
+  restore();
+  A(66, 78, fx, fy, th - 90);
+  if (p > 0.6 && p < 0.82) {
+    var a = 1 - (p - 0.6) / 0.22;
+    for (var i = 0; i < 6; i++) { var qq = i * Math.PI / 3 + 0.3; strokeLine([[101 + Math.cos(qq) * 6, 83 + sink + Math.sin(qq) * 6], [101 + Math.cos(qq) * 13, 83 + sink + Math.sin(qq) * 13]], 2.2, col(255, 210, 50, a)); }
+    wtext('쾅!', 104, 60, 12, col(240, 90, 30, a));
+  }
+}
+// 측량: 삼각대 레벨기 + 표척
+function surveyScene(p, n, A, FUR, FUR_S) {
+  for (var i = 0; i < 9; i++) frect(-6, 28 + i * 8, 6, 8, i % 2 === 0 ? col(220, 50, 50) : WHITE);
+  srect(-6, 28, 6, 72, 1, col(120, 40, 40));
+  [[80, 106], [93, 107], [107, 105]].forEach(function (e) { strokeLine([[93, 58], e], 4, col(120, 90, 20)); strokeLine([[93, 58], e], 2.4, col(235, 185, 45)); });
+  frect(85, 55, 16, 4, col(60, 60, 66));
+  frect(82, 42, 24, 13, col(250, 200, 40)); srect(82, 42, 24, 13, 1.3, col(150, 110, 10));
+  frect(72, 44, 11, 9, col(70, 72, 80)); frect(106, 45, 5, 7, col(70, 72, 80));
+  oval(70, 45, 4, 7, col(140, 200, 255)); oval(91, 54, 6, 5, col(40, 40, 46));
+  if (p < 0.55) A(66, 78, 94 + Math.sin(p * 40) * 1.2, 60, 10);
+  else { A(66, 78, 82, 36, -20); oval(79, 24, 6, 10, FUR); var e = $.NSBezierPath.bezierPathWithOvalInRect(rc(79, 24, 6, 10)); e.setLineWidth(1.2); FUR_S.setStroke; e.stroke; wtext('수평 OK', 88, 24, 10, col(40, 150, 70)); }
+}
+// 안전점검: 체크리스트 → OK 도장
+function inspectScene(p, n, A) {
+  save(); xf(92, 70, 1.3, 1.3, -8);
+  frect(-15, -20, 30, 40, col(170, 120, 70)); frect(-12, -15, 24, 32, WHITE); frect(-6, -22, 12, 6, col(180, 185, 195));
+  wtext('안전점검', -10, -14, 6, col(60, 60, 60));
+  for (var i = 0; i < 3; i++) {
+    var yy = -6 + i * 8;
+    srect(-10, yy, 4, 4, 1, col(90, 90, 100)); strokeLine([[-4, yy + 2], [9, yy + 2]], 1, col(170, 170, 180));
+    if (p > 0.15 + 0.22 * i) strokeLine([[-10, yy + 1.5], [-8.5, yy + 4], [-5, yy - 2]], 1.8, col(30, 170, 80));
+  }
+  if (p > 0.82) { var c = $.NSBezierPath.bezierPathWithOvalInRect(rc(-1, 4, 12, 12)); c.setLineWidth(1.8); col(220, 40, 40, 0.86).setStroke; c.stroke; wtext('OK', -0.5, 6, 8, col(220, 40, 40, 0.86)); }
+  restore();
+  A(66, 80, 84, 90, 80);
+  var cur = Math.min(2, Math.floor((p - 0.05) / 0.22)), px = 86 + Math.sin(p * 50) * 1.5, py = 68 + Math.max(0, cur) * 8;
+  A(44, 80, px - 4, py + 4, -30);
+  strokeLine([[px - 4, py + 4], [px + 1, py - 3]], 2.2, col(40, 90, 200));
+}
+// 손수레
+function barrowScene(p, n, A) {
+  var bob = Math.sin(p * Math.PI * 4) * 1.2;
+  for (var i = 0; i < 3; i++) { var t = (p * 3 + i / 3) % 1; oval(112 + t * 8, 100 - t * 6, 4 + t * 4, 4 + t * 4, col(160, 130, 100, 0.27)); }
+  strokeLine([[84, 90 + bob], [82, 104]], 2.4, col(50, 50, 55));
+  poly([[72, 70 + bob], [112, 70 + bob], [106, 90 + bob], [80, 90 + bob]], col(70, 150, 90));
+  strokeLine([[72, 70 + bob], [112, 70 + bob], [106, 90 + bob], [80, 90 + bob], [72, 70 + bob]], 1.6, col(30, 90, 50));
+  epie(92, 70 + bob, 18, 10, 180, 180, col(140, 95, 55));
+  oval(99, 91, 14, 14, col(45, 45, 50)); oval(104, 96, 4, 4, col(180, 185, 195));
+  for (var j = 0; j < 3; j++) { var a = p * Math.PI * 4 + j * Math.PI / 3; strokeLine([[106 - Math.cos(a) * 5, 98 - Math.sin(a) * 5], [106 + Math.cos(a) * 5, 98 + Math.sin(a) * 5]], 1, col(180, 185, 195)); }
+  strokeLine([[74, 76 + bob], [62, 86 + bob]], 3, col(60, 60, 66));
+  A(46, 80, 62, 86 + bob, 60); A(66, 80, 68, 82 + bob, 60);
+}
+// 무전
+function radioScene(p, n, A) {
+  save(); xf(84, 46, 1, 1, -12);
+  strokeLine([[4, -12], [4, -24]], 2.4, col(40, 40, 44));
+  frect(-6, -12, 13, 24, col(45, 48, 55)); frect(-4, -9, 9, 5, col(140, 220, 160));
+  for (var i = 0; i < 3; i++) strokeLine([[-4, i * 3], [5, i * 3]], 1, col(110, 115, 125));
+  oval(2, -14, 3, 3, p % 0.25 < 0.12 ? col(255, 60, 60) : col(120, 30, 30));
+  restore();
+  for (var k = 0; k < 3; k++) {
+    var t = (p * 2 + k / 3) % 1, r = 4 + t * 14, b = $.NSBezierPath.bezierPath;
+    b.appendBezierPathWithArcWithCenterRadiusStartAngleEndAngleClockwise(pt(89, 23), r, -70, -10, false);
+    b.setLineWidth(1.6); col(90, 160, 255, 0.86 * (1 - t)).setStroke; b.stroke;
+  }
+  A(66, 78, 82, 56, -20);
+  wtext(p < 0.5 ? '치익-' : '오버!', 96, 30, 8.7, col(60, 120, 220, 0.9));
+}
 function digScene(p, n, PINK_D, FUR, FUR_S) {
   var tx, ty, bx, by, dirt = false, t;
   if (p < 0.35) { t = ease(p / 0.35); tx = lerp(94, 86, t); ty = lerp(10, 28, t); bx = lerp(64, 57, t); by = lerp(86, 108, t); }
@@ -1455,6 +1561,11 @@ function dogMood() {
   if (notice > 0 || dragging) return 'surprise';
   if (typeof prank !== 'undefined' && prank) {
     if (prank === 'dig') return digP < 0.35 ? 'squint' : digP < 0.65 ? 'pant' : 'happy';
+    if (prank === 'hammer') return digP < 0.5 ? 'smile' : digP < 0.75 ? 'squint' : 'happy';
+    if (prank === 'survey') return digP < 0.55 ? 'wink' : 'happy';
+    if (prank === 'inspect') return digP < 0.82 ? 'smile' : 'happy';
+    if (prank === 'barrow') return 'pant';
+    if (prank === 'radio') return 'happy';
     if (prank === 'bored') return 'sad';
     if (prank === 'sneeze') return 'squint';
     if (prank === 'chase' || prank === 'dash' || prank === 'peek') return 'pant';
@@ -1471,10 +1582,10 @@ function drawPet(px, py, blink, talking, sleeping) {
   var ox = petLocalX + lean + offX + shake, oy = petLocalY - jumpY - hop;
   if (walking) oy += Math.sin(walkT * 18) * 0.8 * k;
   if (cfg.character !== 'gecko') {
-    var digging = prank === 'dig' && digP >= 0, fr = px > 1.2, climb = !cfg.fixed && !dragging && !digging, wallRight = x + PW / 2 > vf.origin.x + vf.size.width / 2;
+    var digging = !!(prank && WORK[prank]) && digP >= 0, fr = px > 1.2, climb = !cfg.fixed && !dragging && !digging, wallRight = x + PW / 2 > vf.origin.x + vf.size.width / 2;
     bodyC = climb ? { x: ox + 50 * k, y: oy + 48 * k, rx: 46 * k, ry: 52 * k } : { x: ox + 50 * k, y: oy + 50 * k, rx: 42 * k, ry: 50 * k };
     dogOutfit = curOutfit();
-    drawDog(ox, oy, k, { walking: walking, walkT: walkT, swayT: swayT, stretch: jumpV > 0, blink: blink, px: px, py: py, talking: talking, sleeping: sleeping, tongue: tongue, wink: wink, spin: spin, facingRight: climb ? false : fr, mood: dogMood(), climb: climb, wallRight: wallRight, wx: wxNow, dig: digging ? digP : -1, digN: digN });
+    drawDog(ox, oy, k, { walking: walking, walkT: walkT, swayT: swayT, stretch: jumpV > 0, blink: blink, px: px, py: py, talking: talking, sleeping: sleeping, tongue: tongue, wink: wink, spin: spin, facingRight: climb ? false : fr, mood: dogMood(), climb: climb, wallRight: wallRight, wx: wxNow, dig: digging ? digP : -1, digN: digN, act: digging ? prank : 'dig' });
     return { ox: ox, oy: oy, k: k };
   }
   bodyC = { x: ox + 50 * k, y: oy + 46 * k, rx: 23 * k, ry: 37 * k };
@@ -2035,7 +2146,7 @@ function startPrank(m, md, minY, maxY) {
   var right = vf.origin.x + vf.size.width, atEdge = x > right - PW - 30;
   var kinds = cfg.fixed ? ['tongue', 'wink', 'spin', 'sneeze', 'bored'] : ['dash', 'tongue', 'wink', 'spin', 'slip', 'sneeze', 'bored'];
   var digOk = cfg.character !== 'gecko' && curOutfit() === 'safety';
-  if (digOk) kinds.push('dig', 'dig', 'dig', 'dig', 'dig', 'dig');   // 삽질 자주
+  if (digOk) Object.keys(WORK).forEach(function (w) { kinds.push(w, w); });   // 건설현장 작업 모션 자주
   if (!cfg.fixed && atEdge) kinds.push('peek', 'peek');
   if (!cfg.fixed && Math.abs(m.x - x) < 520) kinds.push('chase');
   prank = kinds[Math.floor(Math.random() * kinds.length)];
@@ -2050,18 +2161,35 @@ function startPrank(m, md, minY, maxY) {
     case 'wink': sayText(pick(['찡긋! 나 귀엽지?', '비밀인데… 나 오늘 기분 좋아!'])); break;
     case 'spin': sayText('빙글빙글~ 어지러워!'); break;
     case 'sneeze': sayText('에… 에… 에취!'); break;
-    case 'dig': sayText(pick(['영차! 삽질 시작!', '여기 좀 파 볼까? 영차영차!', '터파기 작업 들어갑니다!'])); break;
+    case 'dig': case 'hammer': case 'survey': case 'inspect': case 'barrow': case 'radio': sayText(pick(WORK_START[prank])); break;
     case 'chase': sayText('마우스 잡으러 간다!'); break;
     case 'bored': sayText(pick(BORED)); break;
   }
 }
 var digP = -1, digN = 0;
-function forceDig() {
+var WORK = { dig: [1.5, 3], hammer: [1.2, 3], survey: [4.5, 1], inspect: [4.5, 1], barrow: [1.4, 3], radio: [3.5, 1] };
+var WORK_START = {
+  dig: ['영차! 삽질 시작!', '여기 좀 파 볼까? 영차영차!', '터파기 작업 들어갑니다!'],
+  hammer: ['말뚝 박는다! 쾅쾅!', '망치 조심~ 손 비켜!', '탕탕탕! 단단히 박자!'],
+  survey: ['레벨 좀 볼게요~ 수평 확인!', '측량 들어갑니다! 표척 잘 잡아 줘!', '높이 맞나 볼까?'],
+  inspect: ['안전점검 시간! 하나씩 확인!', '체크리스트 들고 순찰 중~', '점검 나왔습니다! 멍!'],
+  barrow: ['흙 나르는 중~ 길 비켜 주세요!', '손수레 출발! 부릉부릉~', '영차영차 흙 옮기자!'],
+  radio: ['치익- 여기는 대박이, 들리나?', '무전 보고! 현장 이상 무!', '크레인 위치 확인 바람, 오버!'] };
+var WORK_END = {
+  dig: ['휴~ 다 팠다!', '삽질 끝! 허리 펴자~', '작업 완료! 안전하게!'],
+  hammer: ['말뚝 단단히 박혔어!', '망치질 끝! 손목 스트레칭~', '쾅쾅 완료!'],
+  survey: ['수평 딱 맞아! 오차 0!', '측량 끝! 기록 완료!', '레벨 OK!'],
+  inspect: ['점검 완료! 이상 없음!', '안전점검 OK 도장 쾅!', '모두 안전! 오늘도 무재해!'],
+  barrow: ['흙 다 날랐다!', '손수레 운반 끝~', '휴~ 무거웠다!'],
+  radio: ['수신 완료, 오버!', '무전 끝! 교신 이상 무!', '알겠다 오버!'] };
+function forceDig() { forceWork('dig'); }
+function forceWork(act) {
+  if (act === 'any') { var ks = Object.keys(WORK); act = ks[Math.floor(Math.random() * ks.length)]; }
   if (cfg.character === 'gecko') setChar('dog');
   if (curOutfit() !== 'safety') { cfg.outfit = 'safety'; saveCfg(); syncMenu(); }
   endPrank(); bubble = null;
-  prank = 'dig'; prankT = 0; digP = 0; digN = 0; nextPrank = Date.now() + (40 + Math.random() * 60) * 1000;
-  sayText('삽 들고 출동! 영차영차!');
+  prank = act; prankT = 0; digP = 0; digN = 0; nextPrank = Date.now() + (25 + Math.random() * 20) * 1000;
+  sayText(pick(WORK_START[act]));
 }
 function endPrank() { prank = null; digP = -1; offX = 0; spin = 0; shake = 0; tongue = false; wink = false; pause = 1.2; }
 function prankStep(dt, m, md, minY, maxY) {
@@ -2079,9 +2207,10 @@ function prankStep(dt, m, md, minY, maxY) {
     case 'tongue': tongue = prankT < 2.6; if (prankT > 2.6) endPrank(); break;
     case 'wink': wink = prankT < 1.3; if (prankT > 1.3) endPrank(); break;
     case 'spin': spin = Math.min(360, prankT / 0.9 * 360); if (prankT > 0.9) endPrank(); break;
-    case 'dig':
-      digP = (prankT % 1.5) / 1.5; digN = Math.floor(prankT / 1.5);
-      if (prankT > 4.5) { digP = -1; sayText(pick(['휴~ 다 팠다!', '삽질 끝! 허리 펴자~', '작업 완료! 안전하게!'])); endPrank(); }
+    case 'dig': case 'hammer': case 'survey': case 'inspect': case 'barrow': case 'radio':
+      var cyc = WORK[prank][0], cnt = WORK[prank][1];
+      digP = (prankT % cyc) / cyc; digN = Math.floor(prankT / cyc);
+      if (prankT > cyc * cnt) { digP = -1; sayText(pick(WORK_END[prank])); endPrank(); }
       break;
     case 'sneeze': shake = prankT > 0.5 && prankT < 1 ? Math.sin(prankT * 90) * 4 : 0; if (prankT > 1.1) endPrank(); break;
     case 'chase':
