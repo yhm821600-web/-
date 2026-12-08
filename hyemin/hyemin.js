@@ -547,7 +547,7 @@ function tryLocal(question, finish) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '6.4';
+var VERSION = '6.5';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -1365,10 +1365,18 @@ function mouseDownAt(e) {
     else clickAt(e, false);
   } catch (err) { log('down ' + err); }
 }
+var fixedHintAt = 0;
 function mouseDragAt(e) {
   if (!dragArm) return;
   var m = $.NSEvent.mouseLocation, dx = m.x - dragArm.mx, dy = dragArm.my - m.y;
-  if (!dragging && Math.abs(dx) + Math.abs(dy) > 6) { dragging = true; if (prank) endPrank(); bubble = null; }
+  if (!dragging && Math.abs(dx) + Math.abs(dy) > 6) {
+    if (cfg.fixed) {
+      dragArm = null;
+      if (Date.now() > fixedHintAt) { fixedHintAt = Date.now() + 8000; sayText("지금은 위치 고정이야! 옮기려면 우클릭 → '돌아다니기'로 바꿔 줘."); }
+      return;
+    }
+    dragging = true; if (prank) endPrank(); bubble = null;
+  }
   if (dragging) {
     x = Math.max(vf.origin.x + 2, Math.min(vf.origin.x + vf.size.width - PW - 2, dragArm.x0 + dx));
     yd = Math.max(6, Math.min(vf.size.height - PH - 4, dragArm.y0 + dy));
@@ -1380,7 +1388,7 @@ function mouseUpAt(e) {
   var wasDrag = dragging; dragArm = null; dragging = false; lastClick = Date.now();
   if (wasDrag) {
     targetY = yd; pause = 2.5; cfg.posx = x; cfg.posy = yd; saveCfg();
-    sayText(pick(['여기 좋다!', '새 자리 마음에 들어~', cfg.fixed ? '여기 딱 붙어 있을게!' : '여기서부터 다시 돌아다닐게!']));
+    sayText(pick(['여기 좋다!', '새 자리 마음에 들어~', '여기서부터 다시 돌아다닐게!']) + ' (여기 두려면 우클릭 → 위치 고정)');
   } else showInput();
 }
 function petCall() { return cfg.character === 'gecko' ? '혜민이' : '대박이'; }
@@ -1392,7 +1400,7 @@ function setChar(c) {
 }
 function setFixed(v) {
   cfg.fixed = v; cfg.posx = x; cfg.posy = yd; saveCfg(); syncMenu();
-  if (v) { targetY = yd; if (prank) endPrank(); sayText('여기 딱 붙어 있을게! 옮기고 싶으면 끌어서 놓아 줘.'); }
+  if (v) { targetY = yd; if (prank) endPrank(); sayText('여기 딱 붙어 있을게! 이제 끌어도 안 움직여. 옮기려면 우클릭 → 돌아다니기.'); }
   else sayText('자유다~ 다시 돌아다닐게!');
 }
 function clickAt(e, right) {
