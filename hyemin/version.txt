@@ -1,4 +1,4 @@
-7.7
-win 1917aefdd877f1292a02b938ca26c83f591ce39994544dd52962b6e42efd8066
-mac 6aea3e63b9c12ce25d18052ee7de2b906ea7984b82c2673bf4de5b0dbe16c0d3
-note 다니는 곳 선택: 오른쪽·왼쪽 벽 / 바닥 / 천장, 절반만 다니기
+7.8
+win 16f57f2bfe38eddba746b15047b9c1da3e9e6bb25792ac1f61f58cb654a26922
+mac 8449073df05116a91e054f3185ea314a4782c5978ce4fcc83efecfffab347f09
+note 30초마다 다른 작업! 날씨 아이콘은 안전모 위로

@@ -614,7 +614,7 @@ function noKeyAnswer(question) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '7.7';
+var VERSION = '7.8';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -1476,7 +1476,7 @@ function wxFx(wx, swayT) {
       strokeLine([[x0, y0], [x0 - 2, y0 + 7]], 1.6, col(120, 170, 240, 0.67));
     }
   }
-  if (wx === 'storm' && Math.sin(swayT * 2.3) > 0.93) poly([[4, -30], [14, -30], [8, -16], [16, -16], [0, 6], [5, -10], [-2, -10]], col(255, 230, 60));
+  if (wx === 'storm' && Math.sin(swayT * 2.3) > 0.93) poly([[4, -40], [14, -40], [8, -26], [16, -26], [0, -4], [5, -20], [-2, -20]], col(255, 230, 60));
   if (wx === 'snow') {
     for (i = 0; i < 16; i++) {
       x0 = (i * 29 % 130) - 15 + Math.sin(swayT * 1.5 + i) * 5; y0 = ((swayT * 22 + i * 41) % 130) - 30; var r = 2 + i % 3;
@@ -1484,18 +1484,18 @@ function wxFx(wx, swayT) {
     }
   }
   if (wx === 'hot' || wx === 'clear') {
-    var cx = 100, cy = -6, rr = wx === 'hot' ? 9 : 7;
+    var cx = 50, cy = -44, rr = wx === 'hot' ? 9 : 7;
     for (i = 0; i < 8; i++) { var a = swayT * 0.8 + i * Math.PI / 4; strokeLine([[cx + Math.cos(a) * (rr + 3), cy + Math.sin(a) * (rr + 3)], [cx + Math.cos(a) * (rr + 7), cy + Math.sin(a) * (rr + 7)]], 2, col(255, 200, 60)); }
     oval(cx - rr, cy - rr, rr * 2, rr * 2, col(255, 210, 70));
     if (wx === 'hot') oval(80, 30 + (swayT * 20 % 20), 4, 6, col(120, 190, 255, 0.78));
   }
   if (wx === 'night') {
-    oval(92, -14, 16, 16, col(255, 230, 140)); oval(97, -16, 14, 14, col(60, 90, 120));
-    var sa = (150 + 100 * Math.abs(Math.sin(swayT))) / 255; oval(80, -18, 3, 3, col(255, 250, 200, sa)); oval(108, 0, 2.5, 2.5, col(255, 250, 200, sa));
+    oval(42, -54, 16, 16, col(255, 230, 140)); oval(47, -56, 14, 14, col(60, 90, 120));
+    var sa = (150 + 100 * Math.abs(Math.sin(swayT))) / 255; oval(30, -50, 3, 3, col(255, 250, 200, sa)); oval(66, -42, 2.5, 2.5, col(255, 250, 200, sa));
   }
   if (wx === 'cloud' || wx === 'fog') {
     var dx = Math.sin(swayT * 0.5) * 6, cc = col(225, 230, 238, wx === 'fog' ? 0.67 : 0.9);
-    oval(82 + dx, -32, 18, 13, cc); oval(92 + dx, -38, 18, 18, cc); oval(102 + dx, -32, 16, 13, cc); cc.setFill; $.NSBezierPath.fillRect(rc(88 + dx, -28, 24, 9));
+    oval(32 + dx, -48, 18, 13, cc); oval(42 + dx, -54, 18, 18, cc); oval(52 + dx, -48, 16, 13, cc); cc.setFill; $.NSBezierPath.fillRect(rc(38 + dx, -44, 24, 9));
     if (wx === 'fog') { strokeLine([[0, 60 + dx], [30, 60 + dx]], 3, col(230, 235, 240, 0.47)); strokeLine([[70, 70 - dx], [104, 70 - dx]], 3, col(230, 235, 240, 0.47)); }
   }
 }
@@ -2183,7 +2183,7 @@ function tick() {
 }
 
 // ---------- 개구쟁이 장난 ----------
-var prank = null, prankT = 0, prankSaid = false, offX = 0, spin = 0, shake = 0, tongue = false, wink = false, nextPrank = Date.now() + 25000;
+var prank = null, prankT = 0, prankSaid = false, offX = 0, spin = 0, shake = 0, tongue = false, wink = false, nextPrank = Date.now() + 12000;
 var BORED = ['심심해~ 누가 나랑 놀아 줄 사람?', '아무도 안 보지? 장난쳐야지 히히', '꼬리 흔들기 백 번 하는 중~', '벽 타기 세계 챔피언 혜민 등장!', '쉿… 나 지금 몰래 돌아다니는 중이야.'];
 function startPrank(m, md, minY, maxY) {
   var right = vf.origin.x + vf.size.width, atEdge = x > right - PW - 30;
@@ -2195,8 +2195,9 @@ function startPrank(m, md, minY, maxY) {
   if (!cfg.fixed && vside && atEdge) kinds.push('peek', 'peek');
   if (!cfg.fixed && vside && Math.abs(m.x - x) < 520) kinds.push('chase');
   prank = kinds[Math.floor(Math.random() * kinds.length)];
+  if (digOk) { prank = WORK_ORDER[workIdx % WORK_ORDER.length]; workIdx++; }   // 30초마다 다른 작업으로 차례차례
   prankT = 0; prankSaid = false;
-  nextPrank = Date.now() + (digOk ? 15 + Math.random() * 20 : 40 + Math.random() * 60) * 1000;
+  nextPrank = Date.now() + (digOk ? 30 : 40 + Math.random() * 60) * 1000;
   switch (prank) {
     case 'dash': targetY = (yd - minY > maxY - yd) ? minY : maxY; sayText('우다다다다!'); break;
     case 'slip':
@@ -2211,7 +2212,7 @@ function startPrank(m, md, minY, maxY) {
     case 'bored': sayText(pick(BORED)); break;
   }
 }
-var digP = -1, digN = 0;
+var digP = -1, digN = 0, WORK_ORDER = ['dig', 'hammer', 'survey', 'inspect', 'barrow', 'radio'], workIdx = Math.floor(Math.random() * 6);
 var WORK = { dig: [1.5, 3], hammer: [1.2, 3], survey: [4.5, 1], inspect: [4.5, 1], barrow: [1.4, 3], radio: [3.5, 1] };
 var WORK_START = {
   dig: ['영차! 삽질 시작!', '여기 좀 파 볼까? 영차영차!', '터파기 작업 들어갑니다!'],
@@ -2233,7 +2234,7 @@ function forceWork(act) {
   if (cfg.character === 'gecko') setChar('dog');
   if (curOutfit() !== 'safety') { cfg.outfit = 'safety'; saveCfg(); syncMenu(); }
   endPrank(); bubble = null;
-  prank = act; prankT = 0; digP = 0; digN = 0; nextPrank = Date.now() + (25 + Math.random() * 20) * 1000;
+  prank = act; prankT = 0; digP = 0; digN = 0; nextPrank = Date.now() + 30000;
   sayText(pick(WORK_START[act]));
 }
 function endPrank() { prank = null; digP = -1; offX = 0; spin = 0; shake = 0; tongue = false; wink = false; pause = 1.2; }
