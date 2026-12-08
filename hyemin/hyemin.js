@@ -1,6 +1,6 @@
 ObjC.import('Cocoa');
 function hyeminMain() {
-// ---------- 혜민 알림 파서 (메일·캘린더·알림센터) ----------
+// ---------- 대박 알림 파서 (메일·캘린더·알림센터) ----------
 // decodeB64(b64, charset) 는 실행 환경이 제공 (macOS: NSData/NSString)
 var B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 function bytesToB64(b) {
@@ -117,7 +117,7 @@ function notifRecords(raw) {
   });
   return out;
 }
-// ---------- 혜민에게 묻기: 모델 출력 해석 ----------
+// ---------- 대박이에게 묻기: 모델 출력 해석 ----------
 function parseAnswer(text) {
   var a = { text: String(text || '').trim(), kind: null, names: [], url: null };
   var m = String(text || '').match(/\{[\s\S]*\}/);
@@ -190,7 +190,7 @@ function errorText(type, message) {
   if (m.indexOf('credit balance') >= 0) return 'CREDIT';
   if (type === 'authentication_error') return 'API 키가 맞지 않아. 우클릭 → Claude API 키 설정에서 다시 넣어 줘.';
   if (type === 'permission_error') return '이 API 키로는 쓸 수 없는 기능이래. 키 권한을 확인해 줘.';
-  if (type === 'not_found_error' || m.indexOf('model') >= 0) return 'Claude 모델을 찾지 못했어. 혜민 업데이트가 필요할 수 있어.';
+  if (type === 'not_found_error' || m.indexOf('model') >= 0) return 'Claude 모델을 찾지 못했어. 대박 업데이트가 필요할 수 있어.';
   if (type === 'rate_limit_error') return '질문이 너무 많았나 봐. 조금 있다 다시 물어봐 줘.';
   if (type === 'overloaded_error' || type === 'api_error') return 'Claude가 지금 바빠. 잠깐 뒤에 다시 물어봐 줘.';
   return type ? 'Claude가 대답을 못 했어. 이유: ' + (message || type) : 'Claude에 연결하지 못했어. 인터넷 연결을 확인해 줘.';
@@ -251,7 +251,7 @@ function mailPreview(raw, max) {
   } catch (e) { return ''; }
 }
 
-// ---------- 혜민에게 묻기 (Claude API + 컴퓨터 안 찾기) ----------
+// ---------- 대박이에게 묻기 (Claude API + 컴퓨터 안 찾기) ----------
 var asking = false;
 var KNOWN = { '바탕화면': '~/Desktop', 'desktop': '~/Desktop', '다운로드': '~/Downloads', 'downloads': '~/Downloads', '문서': '~/Documents', 'documents': '~/Documents',
   '사진': '~/Pictures', 'pictures': '~/Pictures', '음악': '~/Music', 'music': '~/Music', '동영상': '~/Movies', '비디오': '~/Movies', 'movies': '~/Movies',
@@ -261,7 +261,7 @@ var BUILTIN = { '계산기': 'Calculator', '메모': 'Notes', '메모장': 'Text
 
 function claudeSystem() {
   var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
-  return (petName() === '대박' ? "너는 '대박'이야. 분홍 털옷을 입은 하얀 복슬강아지 데스크톱 펫이고 사용자의 macOS 화면 위를 돌아다녀. 가끔 '멍!' 하고 귀엽게 말하지만," : "너는 '혜민'이야. 사용자의 macOS 컴퓨터 화면 오른쪽 벽을 기어 다니는 주황색 꼬마 도마뱀(게코) 데스크톱 펫이지만,") + " 대답은 Claude처럼 정확하고 알차게 해 줘. " +
+  return (petName() === '대박' ? "너는 '대박'이야. 안전모 쓰고 현장 일하는 걸 좋아하는 하얀 복슬강아지 데스크톱 펫이고 사용자의 macOS 화면 위를 돌아다녀. 가끔 '멍!' 하고 귀엽게 말하지만," : "너는 '혜민'이야. 사용자의 macOS 컴퓨터 화면 오른쪽 벽을 기어 다니는 주황색 꼬마 도마뱀(게코) 데스크톱 펫이지만,") + " 대답은 Claude처럼 정확하고 알차게 해 줘. " +
     '사용자는 한국에 있어. 질문 앞의 [지금: …]이 현재 시각이야. 앞서 나눈 대화가 있으면 이어지는 질문으로 이해해.\n' +
     '규칙: 한국어 반말, 다정하고 또렷하게. 말풍선에 보이니까 핵심부터 3~8문장, 필요하면 줄바꿈(\\n)으로 나눠. 마크다운 기호(#, **, 표)는 쓰지 마.\n' +
     '날씨·뉴스·가격·일정처럼 최신 정보가 필요하면 web_search 도구로 확인하고 대답해. 질문에 [실시간 데이터]가 붙어 있으면 그 값을 그대로 믿고 써. 모르는 건 지어내지 마.\n' +
@@ -476,7 +476,7 @@ function testKey(k) {
 }
 function apiKeyDialog() {
   app.activateIgnoringOtherApps(true);
-  var T = '혜민 · Claude API 키';
+  var T = '대박 · Claude API 키';
   try {
     var first = SA.displayDialog('① \'키 만들러 가기\'를 누르면 platform.claude.com이 열려요.\n② 로그인 → Create Key → 만들기\n③ 새 키가 딱 한 번 보일 때 Copy를 누르고 이 창으로 돌아와 \'붙여넣기\'를 눌러요.\n\n(목록의 sk-ant-…xxxx 는 일부라서 안 돼요)',
       { buttons: ['키 지우기', '붙여넣기', '키 만들러 가기'], defaultButton: '키 만들러 가기', withTitle: T });
@@ -503,7 +503,7 @@ function apiKeyDialog() {
   } catch (e) { }
 }
 
-// 날씨·증시는 Claude 대신 혜민이가 직접 찾아 대답
+// 날씨·증시는 Claude 대신 대박이가 직접 찾아 대답
 function tryLocal(question, finish) {
   if (/날씨|기온|온도|비\s*(와|올|오)|눈\s*(와|올|오)|우산/.test(question)) {
     var tomorrow = question.indexOf('내일') >= 0, place = weatherPlace(question);
@@ -611,14 +611,14 @@ function noKeyAnswer(question) {
     [ob('Claude에서 묻기', 'https://claude.ai/new?q=' + encodeURIComponent(question)), ob('네이버 검색', 'https://search.naver.com/search.naver?query=' + encodeURIComponent(question))]);
 }
 
-// 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
+// 대박 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '7.8';
+var VERSION = '7.9';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
-$.NSProcessInfo.processInfo.setProcessName('혜민');
+$.NSProcessInfo.processInfo.setProcessName('대박');
 app.setActivationPolicy(0); // Dock 아이콘 표시 (Dock에서 우클릭 → 종료 가능)
 
 function col(r, g, b, a) { return $.NSColor.colorWithSRGBRedGreenBlueAlpha(r / 255, g / 255, b / 255, a === undefined ? 1 : a); }
@@ -695,13 +695,23 @@ var cfg = { on: true, mail: true, cal: true, sms: true, kakao: true, top: true, 
 try { var c0 = readFile(CFG_DIR + '/settings.json'); if (c0) { var o0 = JSON.parse(c0); for (var k0 in o0) cfg[k0] = o0[k0]; } } catch (e) { }
 function saveCfg() { sh('mkdir -p ' + q(CFG_DIR)); writeFile(CFG_DIR + '/settings.json', JSON.stringify(cfg)); }
 
-// ---------- 시작: 예전 혜민 끄기 (파일은 절대 지우거나 옮기지 않음) ----------
+// ---------- 시작: 예전 대박 끄기 (파일은 절대 지우거나 옮기지 않음) ----------
 var RES_DIR = $.NSFileManager.defaultManager.currentDirectoryPath.js;
 var APP_PATH = RES_DIR.replace(/\/Contents\/Resources\/?$/, '');
 sh('ME=' + $.NSProcessInfo.processInfo.processIdentifier + '; for p in $(pgrep -f "osascript -l JavaScript .*hyemin[.]js"); do [ "$p" != "$ME" ] && kill "$p"; done; true');
+// 이름 바뀜(혜민 → 대박): 응용 프로그램 폴더의 혜민.app 을 대박.app 으로 이름만 바꾸기 (지우지 않음)
+if (APP_PATH.indexOf('/Applications/') === 0 && /\/혜민\.app$/.test(APP_PATH)) {
+  var NEW_APP = APP_PATH.replace(/혜민\.app$/, '대박.app');
+  if ((sh('[ -e ' + q(NEW_APP) + ' ] || mv ' + q(APP_PATH) + ' ' + q(NEW_APP) + '; [ -d ' + q(NEW_APP) + ' ] && echo ok') || '').trim() === 'ok') {
+    sh('/usr/libexec/PlistBuddy -c "Set :CFBundleName 대박" -c "Set :CFBundleDisplayName 대박" ' + q(NEW_APP + '/Contents/Info.plist') + ' >/dev/null 2>&1; true');
+    APP_PATH = NEW_APP; RES_DIR = NEW_APP + '/Contents/Resources';
+    cfg.loginItem = false;
+    sh('osascript -e ' + q('tell application "System Events" to delete (every login item whose name is "혜민")') + ' >/dev/null 2>&1; true');
+  }
+}
 // 응용 프로그램 폴더에서 실행할 때만 로그인 시 자동 실행 등록
 if (APP_PATH.indexOf('/Applications/') === 0 && !cfg.loginItem) {
-  sh('osascript -e ' + q('tell application "System Events" to if not (exists login item "혜민") then make login item at end with properties {path:"' + APP_PATH + '", hidden:false}') + ' >/dev/null 2>&1 &');
+  sh('osascript -e ' + q('tell application "System Events" to if not (exists login item "대박") then make login item at end with properties {path:"' + APP_PATH + '", hidden:false}') + ' >/dev/null 2>&1 &');
   cfg.loginItem = true; saveCfg();
 }
 log('start ' + VERSION + ' from ' + APP_PATH + (cfg.sleep ? ' (잠자는 중)' : ''));
@@ -840,11 +850,11 @@ function item(title, sel) {
   it.setTarget(handler);
   return it;
 }
-var petMenu = $.NSMenu.alloc.initWithTitle('혜민');
+var petMenu = $.NSMenu.alloc.initWithTitle('대박');
 var head = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent(petCall() + '에게…', null, '');
 head.setEnabled(false);
 petMenu.addItem(head);
-var miAskItem = item('혜민에게 물어보기…', 'ask:'); petMenu.addItem(miAskItem);
+var miAskItem = item('대박이에게 물어보기…', 'ask:'); petMenu.addItem(miAskItem);
 var miHotkey = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('검색창 단축키', null, '');
 var hkMenu = $.NSMenu.alloc.initWithTitle('검색창 단축키');
 var miHk1 = item('Control 두 번 빠르게 (추천)', 'hk1:'), miHk2 = item('Option 두 번 빠르게', 'hk2:'), miHk3 = item('⌃⇧H', 'hk3:');
@@ -886,11 +896,11 @@ petMenu.addItem(item('Claude API 키 설정…', 'apikey:'));
 petMenu.addItem(item('날씨 지역 설정…', 'city:'));
 petMenu.addItem(item('날씨·증시 브리핑', 'brief:'));
 
-var trayMenu = $.NSMenu.alloc.initWithTitle('혜민');
-var miHide = item('혜민 숨기기', 'toggle:');
+var trayMenu = $.NSMenu.alloc.initWithTitle('대박');
+var miHide = item('대박 숨기기', 'toggle:');
 trayMenu.addItem(miHide);
 var traySleep = item('잠자기', 'sleep:'); trayMenu.addItem(traySleep);
-trayMenu.addItem(item('혜민에게 물어보기…', 'ask:'));
+trayMenu.addItem(item('대박이에게 물어보기…', 'ask:'));
 trayMenu.addItem(item('응원해 줘', 'cheer:'));
 var miTop = item('항상 다른 창 위에', 'top:');
 miTop.setState(1);
@@ -918,22 +928,22 @@ drawMenuIcon();
 var bigIcon = $.NSImage.alloc.initWithContentsOfFile($.NSFileManager.defaultManager.currentDirectoryPath.js + '/hyemin.icns');
 app.setApplicationIconImage(bigIcon.isNil() ? icon : bigIcon);
 var mainMenu = $.NSMenu.alloc.initWithTitle('');
-var appItem = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('혜민', null, '');
-var appMenu = $.NSMenu.alloc.initWithTitle('혜민');
-appMenu.addItem(item('혜민 종료', 'quit:'));
+var appItem = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('대박', null, '');
+var appMenu = $.NSMenu.alloc.initWithTitle('대박');
+appMenu.addItem(item('대박 종료', 'quit:'));
 appMenu.itemAtIndex(0).setKeyEquivalent('q');
 appItem.setSubmenu(appMenu);
 mainMenu.addItem(appItem);
 app.setMainMenu(mainMenu);
 var status = $.NSStatusBar.systemStatusBar.statusItemWithLength(-1);
 status.button.setImage(icon);
-status.button.setToolTip('혜민 ' + VERSION + ' — 벽 타는 중');
+status.button.setToolTip('대박 ' + VERSION + ' — 벽 타는 중');
 status.setMenu(trayMenu);
 
 function toggleHide() {
   hidden = !hidden;
-  if (hidden) { win.orderOut($()); miHide.setTitle('혜민 보이기'); }
-  else { win.orderFrontRegardless; miHide.setTitle('혜민 숨기기'); }
+  if (hidden) { win.orderOut($()); miHide.setTitle('대박 보이기'); }
+  else { win.orderFrontRegardless; miHide.setTitle('대박 숨기기'); }
 }
 function setSleep(v) {
   cfg.sleep = v; saveCfg(); syncMenu();
@@ -943,8 +953,8 @@ function setSleep(v) {
 function askClaude() {
   app.activateIgnoringOtherApps(true);
   try {
-    var r = SA.displayDialog('혜민이에게 무엇을 물어볼까요?\n바로 대답해 줘요. 프로그램·폴더·파일 이름을 말하면 찾아서 열기 버튼을 보여 줘요.',
-      { defaultAnswer: '', buttons: ['취소', '묻기'], defaultButton: '묻기', cancelButton: '취소', withTitle: '혜민에게 물어보기' });
+    var r = SA.displayDialog('대박이에게 무엇을 물어볼까요?\n바로 대답해 줘요. 프로그램·폴더·파일 이름을 말하면 찾아서 열기 버튼을 보여 줘요.',
+      { defaultAnswer: '', buttons: ['취소', '묻기'], defaultButton: '묻기', cancelButton: '취소', withTitle: '대박이에게 물어보기' });
     var t = String(r.textReturned).trim();
     if (t) ask(t);
   } catch (e) { }
@@ -965,7 +975,7 @@ function buildProjectMenu() {
   });
 }
 function syncMenu() {
-  if (typeof miHk1 !== 'undefined' && miHk1) { var hk = cfg.hotkey || 'ctrl2'; miHk1.setState(hk === 'ctrl2' ? 1 : 0); miHk2.setState(hk === 'opt2' ? 1 : 0); miHk3.setState(hk === 'combo' ? 1 : 0); miHotkey.setTitle('검색창 단축키 · ' + hotkeyName()); miAskItem.setTitle('혜민에게 물어보기…  (' + hotkeyName() + ')'); }
+  if (typeof miHk1 !== 'undefined' && miHk1) { var hk = cfg.hotkey || 'ctrl2'; miHk1.setState(hk === 'ctrl2' ? 1 : 0); miHk2.setState(hk === 'opt2' ? 1 : 0); miHk3.setState(hk === 'combo' ? 1 : 0); miHotkey.setTitle('검색창 단축키 · ' + hotkeyName()); miAskItem.setTitle('대박이에게 물어보기…  (' + hotkeyName() + ')'); }
   if (typeof miSides !== 'undefined') { miSides.forEach(function (m) { m[1].setState((cfg.side || 'right') === m[0] && !cfg.fixed ? 1 : 0); }); miHalf.setState(cfg.half !== false ? 1 : 0); }
   if (typeof miOutfits !== 'undefined') miOutfits.forEach(function (m) { m[1].setState((cfg.outfit || 'safety') === m[0] ? 1 : 0); });
   if (typeof miDog !== 'undefined' && miDog) { miDog.setState(cfg.character !== 'gecko' ? 1 : 0); miGecko.setState(cfg.character === 'gecko' ? 1 : 0); }
@@ -986,10 +996,10 @@ function setOn(v) {
 }
 function accountDialog() {
   app.activateIgnoringOtherApps(true);
-  var T = '혜민 · 네이버 메일 알림';
+  var T = '대박 · 네이버 메일 알림';
   try {
     var btns = cfg.id ? ['계정 지우기', '닫기', '아이디로 연결'] : ['닫기', '아이디로 연결'];
-    var r0 = SA.displayDialog('네이버 메일 알림 받는 법\n\n방법 1 · 로그인 없이 (지금 켜져 있어요)\n아이폰 \'네이버 메일\' 앱 알림이 맥(아이폰 미러링)에 뜨거나, 크롬·사파리에서 네이버 메일 알림을 허용해 두면 혜민이가 바로 알려 줘요.\n\n방법 2 · 아이디로 바로 연결 (캘린더 알림도)\n① 네이버 메일에서 IMAP 사용함 켜기\n② 애플리케이션 비밀번호 만들기 (네이버 정책상 필수)' + (cfg.id ? '\n\n지금 연결된 아이디: ' + cfg.id : ''),
+    var r0 = SA.displayDialog('네이버 메일 알림 받는 법\n\n방법 1 · 로그인 없이 (지금 켜져 있어요)\n아이폰 \'네이버 메일\' 앱 알림이 맥(아이폰 미러링)에 뜨거나, 크롬·사파리에서 네이버 메일 알림을 허용해 두면 대박이가 바로 알려 줘요.\n\n방법 2 · 아이디로 바로 연결 (캘린더 알림도)\n① 네이버 메일에서 IMAP 사용함 켜기\n② 애플리케이션 비밀번호 만들기 (네이버 정책상 필수)' + (cfg.id ? '\n\n지금 연결된 아이디: ' + cfg.id : ''),
       { buttons: btns, defaultButton: '아이디로 연결', cancelButton: '닫기', withTitle: T });
     if (r0.buttonReturned === '계정 지우기') {
       sh('security delete-generic-password -s hyemin.naver -a ' + q(cfg.id) + ' >/dev/null 2>&1');
@@ -1040,7 +1050,7 @@ function body() {
 }
 
 
-// ---------- 혜민: 벽을 타는 주황색 꼬마 도마뱀(게코) ----------
+// ---------- 대박: 벽을 타는 주황색 꼬마 도마뱀(게코) ----------
 function strokeLine(pts, w, c) {
   var b = $.NSBezierPath.bezierPath; b.moveToPoint(pt(pts[0][0], pts[0][1]));
   for (var i = 1; i < pts.length; i++) b.lineToPoint(pt(pts[i][0], pts[i][1]));
@@ -1096,7 +1106,7 @@ function drawGecko(ox, oy, k, o) {
 }
 
 
-// ---------- 혜민: 하얀 복슬강아지 (분홍 털옷) ----------
+// ---------- 대박: 하얀 복슬강아지 (분홍 털옷) ----------
 function puff(c, cx, cy, r, n, jag, rot) {
   var p = $.NSBezierPath.bezierPath;
   for (var i = 0; i < n; i++) {
@@ -2069,7 +2079,7 @@ function checkNotifs() {
     var m = o.match(/"label"="(\d+)"/), n = m ? +m[1] : 0, before = badges[a[1]];
     badges[a[1]] = n;
     if (before !== undefined && n > before) {
-      push({ kind: a[1], label: a[2], who: '새 메시지 ' + n + '개', text: fdaTold ? '' : '보낸 사람을 보려면 혜민에게 전체 디스크 접근 권한을 줘.', open: openApp(a[0]) });
+      push({ kind: a[1], label: a[2], who: '새 메시지 ' + n + '개', text: fdaTold ? '' : '보낸 사람을 보려면 대박이에게 전체 디스크 접근 권한을 줘.', open: openApp(a[0]) });
       fdaTold = true;
     }
   });
@@ -2156,7 +2166,7 @@ function tick() {
   var px = -1.5, py = dir * 2.4;
   if (near) { var a = Math.atan2(md - cyd, m.x - cx); px = Math.cos(a) * 3.4; py = Math.sin(a) * 3.4; }
 
-  // 창: 화면 오른쪽, 혜민이 주변만
+  // 창: 화면 오른쪽, 대박이 주변만
   winTopD = Math.max(0, Math.round(yd - 110));
   H = Math.round(Math.min(vf.size.height - winTopD, yd - winTopD + PH + 120));
   bubbleRight = x + PW / 2 < vf.origin.x + vf.size.width / 2;
@@ -2166,7 +2176,7 @@ function tick() {
   petLocalX = x - winX; petLocalY = yd - winTopD;
   win.setFrameDisplay(rc(winX, winY, W, H), false);
 
-  // 마우스: 혜민이 위에서만 클릭을 받음
+  // 마우스: 대박이 위에서만 클릭을 받음
   var lx = m.x - winX, ly = md - winTopD;
   var over = ((!cfg.sleep || sleepA > 0.05) && hitBody(lx, ly)) || inRect(lx, ly, bubbleRect, 2);
   if (over === ignoring) { ignoring = !over; win.setIgnoresMouseEvents(ignoring); }
@@ -2184,7 +2194,7 @@ function tick() {
 
 // ---------- 개구쟁이 장난 ----------
 var prank = null, prankT = 0, prankSaid = false, offX = 0, spin = 0, shake = 0, tongue = false, wink = false, nextPrank = Date.now() + 12000;
-var BORED = ['심심해~ 누가 나랑 놀아 줄 사람?', '아무도 안 보지? 장난쳐야지 히히', '꼬리 흔들기 백 번 하는 중~', '벽 타기 세계 챔피언 혜민 등장!', '쉿… 나 지금 몰래 돌아다니는 중이야.'];
+var BORED = ['심심해~ 누가 나랑 놀아 줄 사람?', '아무도 안 보지? 장난쳐야지 히히', '꼬리 흔들기 백 번 하는 중~', '벽 타기 세계 챔피언 대박 등장!', '쉿… 나 지금 몰래 돌아다니는 중이야.'];
 function startPrank(m, md, minY, maxY) {
   var right = vf.origin.x + vf.size.width, atEdge = x > right - PW - 30;
   var kinds = cfg.fixed ? ['tongue', 'wink', 'spin', 'sneeze', 'bored'] : ['dash', 'tongue', 'wink', 'spin', 'slip', 'sneeze', 'bored'];
@@ -2384,8 +2394,7 @@ function updateTick(now) {
     sayText('새 버전 ' + updPending.v + ' 받았어! ' + (updPending.note ? updPending.note + ' ' : '') + '잠깐 갈아입고 올게~');
     updPending.at = now + 5000;
   } else if (now > updPending.at) {
-    var res = $.NSFileManager.defaultManager.currentDirectoryPath.js;
-    var appPath = res.replace(/\/Contents\/Resources\/?$/, '');
+    var res = RES_DIR, appPath = APP_PATH;
     if (sh('cp ' + q(updPending.file) + ' ' + q(res + '/hyemin.js') + ' && echo ok') === null) { updPending = null; return; }
     sh('(sleep 1.5; open ' + q(appPath) + ') >/dev/null 2>&1 &');
     if (/hyemin/i.test(TMP) && TMP.length > 10) sh('rm -rf ' + q(TMP));
@@ -2403,7 +2412,7 @@ function wakeBrief() {
     var w = res.w, st = res.s;
     var text = (w ? w[1] : '') + (w ? '\n' : '') + (st || '증시 정보를 못 가져왔어');
     var d = new Date();
-    showNow({ kind: 'brief', label: '혜민의 브리핑 · ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2),
+    showNow({ kind: 'brief', label: '대박이의 브리핑 · ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2),
       who: w ? w[0] : city + ' 날씨를 못 가져왔어', text: text, maxLines: 4, width: 300,
       buttons: [['날씨 보기', function () { sh('open ' + q('https://search.naver.com/search.naver?query=' + encodeURIComponent(city + ' 날씨'))); }],
                 ['증시 보기', function () { sh('open ' + q('https://m.stock.naver.com/')); }]] });
@@ -2425,7 +2434,7 @@ function cityDialog() {
   app.activateIgnoringOtherApps(true);
   try {
     var r = SA.displayDialog('날씨를 볼 지역 이름을 입력해 주세요. (예: 여수, 서울 강남, 부산)',
-      { defaultAnswer: cfg.city || '', buttons: ['취소', '저장'], defaultButton: '저장', cancelButton: '취소', withTitle: '혜민 · 날씨 지역' });
+      { defaultAnswer: cfg.city || '', buttons: ['취소', '저장'], defaultButton: '저장', cancelButton: '취소', withTitle: '대박 · 날씨 지역' });
     var name = String(r.textReturned).trim(); if (!name) return;
     var tryName = function (nm, fallback) {
       runAsync('geo', curlGet('https://geocoding-api.open-meteo.com/v1/search?count=1&language=ko&name=' + encodeURIComponent(nm)), function (out) {
@@ -2548,7 +2557,7 @@ function chatAddPet(n) {
 }
 function chatAddFiles(head, files, dirs) { chatThinking = null; chatLog.push({ head: head, files: files, dirs: dirs || {} }); renderChat(); }
 
-// ---------- 혜민 프로젝트: 이름·지침·자료 파일·대화 기록 ----------
+// ---------- 대박 프로젝트: 이름·지침·자료 파일·대화 기록 ----------
 var PROJ_FILE = CFG_DIR + '/projects.json';
 var projects = [];
 function loadProjects() {
@@ -2617,7 +2626,7 @@ function switchProject(id) {
   sayText(p.id === 'general' ? '일반 대화로 돌아왔어!' : "'" + p.name + "' 프로젝트로 왔어. " + (p.files.length ? '자료 ' + p.files.length + '개 보고 대답할게.' : '뭐든 물어봐!'));
 }
 function dlg(text, def, buttons, title) {
-  return SA.displayDialog(text, { defaultAnswer: def || '', buttons: buttons || ['취소', '확인'], defaultButton: (buttons || ['취소', '확인']).slice(-1)[0], cancelButton: '취소', withTitle: title || '혜민 · 프로젝트' });
+  return SA.displayDialog(text, { defaultAnswer: def || '', buttons: buttons || ['취소', '확인'], defaultButton: (buttons || ['취소', '확인']).slice(-1)[0], cancelButton: '취소', withTitle: title || '대박 · 프로젝트' });
 }
 function pickFiles() {
   try {
@@ -2630,7 +2639,7 @@ function newProject() {
   try {
     var name = String(dlg('새 프로젝트 이름 (예: 현장, 위험성평가, 장비 제원)').textReturned).trim();
     if (!name) return;
-    var ins = String(dlg('지침 — 이 프로젝트에서 혜민이가 어떻게 대답할지 (비워 둬도 돼요)', '', ['취소', '다음']).textReturned).trim();
+    var ins = String(dlg('지침 — 이 프로젝트에서 대박이가 어떻게 대답할지 (비워 둬도 돼요)', '', ['취소', '다음']).textReturned).trim();
     var p = { id: Math.random().toString(36).slice(2, 10), name: name, instructions: ins, files: [], history: [] };
     try { dlg('자료 파일을 넣을까요? (나중에 우클릭 → 프로젝트 → 자료 추가로도 넣을 수 있어요)', '', ['취소', '파일 고르기']); p.files = pickFiles(); } catch (e2) { }
     projects.push(p); saveProjects();
@@ -2670,7 +2679,7 @@ syncMenu();
 if (!cfg.top) setTop(false);
 var timer = $.NSTimer.timerWithTimeIntervalTargetSelectorUserInfoRepeats(0.033, handler, 'tick:', null, true);
 $.NSRunLoop.currentRunLoop.addTimerForMode(timer, $.NSRunLoopCommonModes);
-if (cfg.lastVersion !== VERSION) { cfg.lastVersion = VERSION; cfg.justInstalled = false; saveCfg(); sayText('혜민 ' + VERSION + '! 새 기능: ' + hotkeyName() + ' 누르면 바로 검색창이 떠. 우클릭 → 검색창 단축키에서 바꿀 수 있어.'); }
+if (cfg.lastVersion !== VERSION) { cfg.lastVersion = VERSION; cfg.justInstalled = false; saveCfg(); sayText('대박 ' + VERSION + '! 새 기능: ' + hotkeyName() + ' 누르면 바로 검색창이 떠. 우클릭 → 검색창 단축키에서 바꿀 수 있어.'); }
 else if (cfg.sleep) { }
 else if (cfg.on && !cfg.id && (cfg.mail || cfg.cal)) sayText("네이버 메일 알림은 휴대폰·브라우저 알림으로 받고 있어. 더 확실하게 받으려면 우클릭 → '네이버 메일 알림 연결'!");
 else say('hello');
@@ -2683,5 +2692,5 @@ catch (err) {
   var A = Application.currentApplication(); A.includeStandardAdditions = true;
   var msg = String(err) + (err && err.line ? ' (줄 ' + err.line + ')' : '');
   try { A.doShellScript("echo \"$(date) CRASH: \"" + JSON.stringify(msg).replace(/[$`]/g, '') + " >> ~/Library/Logs/Hyemin.log"); } catch (e2) { }
-  try { A.displayDialog('혜민이 켜지다가 문제가 생겼어요.\n\n' + msg + '\n\n이 내용을 Claude에게 알려 주세요.', { buttons: ['확인'], defaultButton: '확인', withTitle: '혜민 ' + '오류', withIcon: 'caution' }); } catch (e3) { }
+  try { A.displayDialog('대박이 켜지다가 문제가 생겼어요.\n\n' + msg + '\n\n이 내용을 Claude에게 알려 주세요.', { buttons: ['확인'], defaultButton: '확인', withTitle: '대박 ' + '오류', withIcon: 'caution' }); } catch (e3) { }
 }
