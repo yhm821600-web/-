@@ -547,7 +547,7 @@ function tryLocal(question, finish) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '6.6';
+var VERSION = '6.7';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -741,6 +741,10 @@ ObjC.registerSubclass({
     'hk1:': { types: ['void', ['id']], implementation: function () { setHotkey('ctrl2'); } },
     'hk2:': { types: ['void', ['id']], implementation: function () { setHotkey('opt2'); } },
     'hk3:': { types: ['void', ['id']], implementation: function () { setHotkey('combo'); } },
+    'outSafety:': { types: ['void', ['id']], implementation: function () { setOutfit('safety'); } },
+    'outPink:': { types: ['void', ['id']], implementation: function () { setOutfit('pink'); } },
+    'outHood:': { types: ['void', ['id']], implementation: function () { setOutfit('hood'); } },
+    'outDaily:': { types: ['void', ['id']], implementation: function () { setOutfit('daily'); } },
     'charDog:': { types: ['void', ['id']], implementation: function () { setChar('dog'); } },
     'charGecko:': { types: ['void', ['id']], implementation: function () { setChar('gecko'); } },
     'fixOn:': { types: ['void', ['id']], implementation: function () { setFixed(true); } },
@@ -774,7 +778,9 @@ miProjects.setSubmenu(projMenu); petMenu.addItem(miProjects);
 var miSleep = item('잠자기', 'sleep:'); petMenu.addItem(miSleep);
 var charMenu = $.NSMenu.alloc.initWithTitle('캐릭터'), miCharItem = item('캐릭터', null);
 var miDog = item('강아지 · 대박이', 'charDog:'), miGecko = item('도마뱀 · 혜민이', 'charGecko:');
-charMenu.addItem(miDog); charMenu.addItem(miGecko); miCharItem.setSubmenu(charMenu); petMenu.addItem(miCharItem);
+charMenu.addItem(miDog); charMenu.addItem(miGecko); charMenu.addItem($.NSMenuItem.separatorItem);
+var OUTFITS = [['safety', '안전모·형광조끼', 'outSafety:'], ['pink', '분홍 털옷', 'outPink:'], ['hood', '파란 후드티', 'outHood:'], ['daily', '매일 바꿔 입기', 'outDaily:']], miOutfits = [];
+OUTFITS.forEach(function (o) { var mi = item('대박이 옷: ' + o[1], o[2]); miOutfits.push([o[0], mi]); charMenu.addItem(mi); }); miCharItem.setSubmenu(charMenu); petMenu.addItem(miCharItem);
 var miFixed = item('위치 고정 (끌어서 옮기기만)', 'fixOn:'), miRoam = item('돌아다니기', 'fixOff:'); petMenu.addItem(miFixed); petMenu.addItem(miRoam);
 petMenu.addItem($.NSMenuItem.separatorItem);
 petMenu.addItem(item('응원해 줘', 'cheer:'));
@@ -815,7 +821,7 @@ function drawMenuIcon() {
   icon = $.NSImage.alloc.initWithSize($.NSMakeSize(18, 18));
   icon.lockFocusFlipped(true);
   if (cfg.character === 'gecko') drawGecko(0.5, 0, 0.175, { walking: false, walkT: 0, swayT: 0, px: 0, py: 1 });
-  else drawDog(-1, 0.5, 0.2, { walking: false, walkT: 0, swayT: 0, px: 0, py: 1 });
+  else { dogOutfit = curOutfit(); } if (cfg.character !== 'gecko') drawDog(-1, 0.5, 0.2, { walking: false, walkT: 0, swayT: 0, px: 0, py: 1 });
   icon.unlockFocus;
   icon.setTemplate(false);
   if (typeof status !== 'undefined' && status) status.button.setImage(icon);
@@ -872,6 +878,7 @@ function buildProjectMenu() {
 }
 function syncMenu() {
   if (typeof miHk1 !== 'undefined' && miHk1) { var hk = cfg.hotkey || 'ctrl2'; miHk1.setState(hk === 'ctrl2' ? 1 : 0); miHk2.setState(hk === 'opt2' ? 1 : 0); miHk3.setState(hk === 'combo' ? 1 : 0); miHotkey.setTitle('검색창 단축키 · ' + hotkeyName()); miAskItem.setTitle('혜민에게 물어보기…  (' + hotkeyName() + ')'); }
+  if (typeof miOutfits !== 'undefined') miOutfits.forEach(function (m) { m[1].setState((cfg.outfit || 'safety') === m[0] ? 1 : 0); });
   if (typeof miDog !== 'undefined' && miDog) { miDog.setState(cfg.character !== 'gecko' ? 1 : 0); miGecko.setState(cfg.character === 'gecko' ? 1 : 0); }
   if (typeof miFixed !== 'undefined' && miFixed) { miFixed.setState(cfg.fixed ? 1 : 0); miRoam.setState(cfg.fixed ? 0 : 1); }
   buildProjectMenu();
@@ -1013,7 +1020,7 @@ function puff(c, cx, cy, r, n, jag, rot) {
   p.closePath; c.setFill; p.fill;
 }
 function drawDog(ox, oy, k, o) {
-  var FUR = col(252, 250, 246), FUR_S = col(214, 208, 200), CREAM = col(240, 230, 214), PINK = col(246, 190, 204), PINK_D = col(226, 160, 178), BACK = col(236, 228, 220), DINK = col(30, 24, 26);
+  var FUR = col(252, 250, 246), FUR_S = col(214, 208, 200), CREAM = col(240, 230, 214), PINK = dogOutfit === 'safety' ? col(205, 235, 60) : dogOutfit === 'hood' ? col(130, 180, 240) : col(246, 190, 204), PINK_D = dogOutfit === 'safety' ? col(240, 140, 40) : dogOutfit === 'hood' ? col(90, 140, 210) : col(226, 160, 178), BACK = col(236, 228, 220), DINK = col(30, 24, 26);
   var px = o.px || 0, py = o.py || 0;
   save();
   xf(ox, oy, k, k, 0);
@@ -1041,8 +1048,7 @@ function drawDog(ox, oy, k, o) {
     oval(56, 52 + bob, 34, 34, BACK);
     puff(PINK_D, 52, 66 + bob, 25 * sq, 14, 2.6, 0.1);
     puff(PINK, 51, 65 + bob, 23.5 * sq, 14, 2.4, 0.35);
-    var dot = col(255, 255, 255, 0.35);
-    for (var i = 0; i < 7; i++) oval(34 + (i * 37) % 32, 52 + bob + (i * 23) % 24, 4, 3, dot);
+    outfitDetail(51, 65 + bob, 23.5 * sq);
     [[26, -step], [44, step]].forEach(function (L) {
       var lx = L[0], ly = 76 + bob + L[1] * 0.6;
       oval(lx - 0.5, ly - 0.5, 15, 21, FUR_S); oval(lx, ly, 14, 20, FUR); oval(lx - 1, ly - 4, 16, 8, PINK_D);
@@ -1122,13 +1128,49 @@ function drawDog(ox, oy, k, o) {
     strokeCurve([30.5, 50.5 + hy], [32.5, 53 + hy], [35, 53 + hy], [36, 50.5 + hy], 2.4, DINK);
     strokeCurve([36, 50.5 + hy], [37, 53 + hy], [39.5, 53 + hy], [41.5, 50.5 + hy], 2.4, DINK);
   }
-  if (o.wx === 'snow' || o.wx === 'cold') wxBeanie(35.5, 13 + hy);
+  if (dogOutfit === 'safety') hardHat(35.5, 12 + hy);
+  else if (o.wx === 'snow' || o.wx === 'cold') wxBeanie(35.5, 13 + hy);
   if (o.wx === 'hot') wxSunglasses(36, 36.5 + hy);
   restore();
   if (o.wx === 'snow' || o.wx === 'cold') wxScarf(o.swayT);
   wxFx(o.wx || '', o.swayT);
   if (o.climb) climbPaws(cl, o.walking, o.swayT, o.wallRight, FUR, FUR_S, PINK_D, DINK);
   restore();
+}
+// ---------- 옷: safety(안전모·형광조끼) / pink(분홍 털옷) / hood(파란 후드티) ----------
+var dogOutfit = 'safety';
+function curOutfit() {
+  var o = cfg.outfit || 'safety';
+  if (o !== 'daily') return o;
+  var all = ['safety', 'pink', 'hood'], d = new Date(), doy = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
+  return all[doy % 3];
+}
+function outfitDetail(cx, cy, r) {
+  if (dogOutfit === 'safety') {
+    save(); $.NSBezierPath.bezierPathWithOvalInRect(rc(cx - r, cy - r, r * 2, r * 2)).addClip;
+    var band = col(225, 228, 232); band.setFill;
+    $.NSBezierPath.fillRect(rc(cx - r, cy - r * 0.15, r * 2, r * 0.22)); $.NSBezierPath.fillRect(rc(cx - r, cy + r * 0.35, r * 2, r * 0.22));
+    WHITE.setFill; $.NSBezierPath.fillRect(rc(cx - r, cy - r * 0.12, r * 2, r * 0.05)); $.NSBezierPath.fillRect(rc(cx - r, cy + r * 0.38, r * 2, r * 0.05));
+    strokeLine([[cx, cy - r], [cx, cy + r]], 1.2, col(120, 140, 30, 0.6));
+    restore();
+  } else if (dogOutfit === 'hood') {
+    strokeLine([[cx - 4, cy - r * 0.75], [cx - 5, cy - r * 0.2]], 1.6, WHITE); strokeLine([[cx + 4, cy - r * 0.75], [cx + 5, cy - r * 0.2]], 1.6, WHITE);
+    oval(cx - 6.5, cy - r * 0.25, 3, 3, WHITE); oval(cx + 3.5, cy - r * 0.25, 3, 3, WHITE);
+    col(110, 160, 225).setFill; $.NSBezierPath.fillRect(rc(cx - r * 0.55, cy + r * 0.25, r * 1.1, r * 0.42));
+    col(70, 120, 190).setStroke; $.NSBezierPath.strokeRect(rc(cx - r * 0.55, cy + r * 0.25, r * 1.1, r * 0.42));
+  } else {
+    var dot = col(255, 255, 255, 0.35);
+    for (var i = 0; i < 7; i++) oval(cx - r * 0.7 + (i * 37) % (r * 1.36), cy - r * 0.55 + (i * 23) % r, 4, 3, dot);
+  }
+}
+function hardHat(cx, top) {
+  epie(cx, top + 11, 23, 18, 180, 180, col(230, 175, 20));
+  epie(cx, top + 11, 21.5, 16.5, 180, 180, col(255, 205, 40));
+  oval(cx - 27, top + 8, 54, 7, col(240, 185, 25));
+  col(235, 180, 25).setFill; $.NSBezierPath.fillRect(rc(cx - 3, top - 5, 6, 14));
+  oval(cx - 15, top - 1, 8, 4, col(255, 255, 255, 0.5));
+  oval(cx + 7, top + 1, 7, 6, col(40, 150, 70));
+  WHITE.setFill; $.NSBezierPath.fillRect(rc(cx + 9.8, top + 1.8, 1.4, 4.4)); $.NSBezierPath.fillRect(rc(cx + 8.3, top + 3.3, 4.4, 1.4));
 }
 // ---------- 날씨 꾸미기 ----------
 function epie(cx, cy, rx, ry, a0, sweep, c) {
@@ -1219,8 +1261,7 @@ function climbBody(cl, walking, swayT, FUR, FUR_S, PINK, PINK_D, DINK) {
   dogPaw(37, 90 + cl * 4, 8, false, FUR, FUR_S, PINK_D, DINK);
   dogPaw(63, 90 - cl * 4, -8, false, FUR, FUR_S, PINK_D, DINK);
   puff(PINK_D, 50, 74, 20, 13, 2.4, 0.1); puff(PINK, 50, 73, 18.5, 13, 2.2, 0.35);
-  var dot = col(255, 255, 255, 0.35);
-  for (var i = 0; i < 6; i++) oval(38 + (i * 37) % 22, 62 + (i * 23) % 20, 4, 3, dot);
+  outfitDetail(50, 73, 18.5);
 }
 function climbPaws(cl, walking, swayT, wallRight, FUR, FUR_S, PINK_D, DINK) {
   var wave = walking ? 0 : Math.sin(swayT * 7);
@@ -1257,6 +1298,7 @@ function drawPet(px, py, blink, talking, sleeping) {
   if (cfg.character !== 'gecko') {
     var fr = px > 1.2, climb = !cfg.fixed && !dragging, wallRight = x + PW / 2 > vf.origin.x + vf.size.width / 2;
     bodyC = climb ? { x: ox + 50 * k, y: oy + 48 * k, rx: 46 * k, ry: 52 * k } : { x: ox + 50 * k, y: oy + 50 * k, rx: 42 * k, ry: 50 * k };
+    dogOutfit = curOutfit();
     drawDog(ox, oy, k, { walking: walking, walkT: walkT, swayT: swayT, stretch: jumpV > 0, blink: blink, px: px, py: py, talking: talking, sleeping: sleeping, tongue: tongue, wink: wink, spin: spin, facingRight: climb ? false : fr, mood: dogMood(), climb: climb, wallRight: wallRight, wx: wxNow });
     return { ox: ox, oy: oy, k: k };
   }
@@ -1407,6 +1449,12 @@ function mouseUpAt(e) {
 }
 function petCall() { return cfg.character === 'gecko' ? '혜민이' : '대박이'; }
 function petName() { return cfg.character === 'gecko' ? '혜민' : '대박'; }
+function setOutfit(o) {
+  cfg.outfit = o; saveCfg(); syncMenu();
+  if (cfg.character === 'gecko') setChar('dog');
+  try { drawMenuIcon(); } catch (e) { }
+  sayText(o === 'safety' ? '안전모 쓰고 조끼 입었어! 오늘도 안전 제일!' : o === 'pink' ? '분홍 털옷으로 갈아입었어~' : o === 'hood' ? '파란 후드티 입었어! 편하다~' : '매일 다른 옷 입을게!');
+}
 function setChar(c) {
   cfg.character = c; try { head.setTitle(petCall() + '에게…'); } catch (e) { } saveCfg(); syncMenu();
   try { drawMenuIcon(); } catch (e) { }
