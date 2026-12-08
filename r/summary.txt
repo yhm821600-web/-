@@ -1,0 +1,2 @@
+/Users/runner/work/-/-/App/DaebakApp.swift:45:17: warning: capture of 'self' with non-sendable type 'Model' in a '@Sendable' closure
+** BUILD SUCCEEDED **
