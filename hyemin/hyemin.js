@@ -700,7 +700,7 @@ function noKeyAnswer(question) {
 // 대박 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '8.5';
+var VERSION = '8.6';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -1949,16 +1949,34 @@ var notices = [], cur = null, btnRects = [];
 var lastChime = -1, lastLunch = '', DOW = ['일', '월', '화', '수', '목', '금', '토'];
 function pickOne(a) { return a[Math.floor(Math.random() * a.length)]; }
 // 날씨 (20분마다) → 대박이 꾸미기
-var wxNow = '', nextWx = 0;
+var wxNow = '', nextWx = 0, nextLoc = 0;
+// 지금 있는 곳 (인터넷 주소로 대략) → 한글 지역 이름
+function autoLocate(done) {
+  runAsync('loc', "/usr/bin/curl -s --max-time 10 'http://ip-api.com/json/?fields=status,lat,lon'", function (out) {
+    var r = null; try { r = JSON.parse(out); } catch (e) { }
+    if (!r || r.status !== 'success') { done(); return; }
+    runAsync('locname', curlGet('https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=ko&lat=' + r.lat + '&lon=' + r.lon), function (o2) {
+      var name = null; try { var a = JSON.parse(o2).address; name = a.city || a.county || a.town || a.city_district || a.state; } catch (e) { }
+      var old = cfg.city; cfg.lat = r.lat; cfg.lon = r.lon; if (name) cfg.city = name; saveCfg();
+      log('auto location: ' + cfg.city + ' ' + r.lat + ',' + r.lon);
+      if (name && old !== name) sayText('지금 ' + name + '에 있구나! 여기 날씨로 볼게.');
+      done();
+    });
+  });
+}
 function wxTick() {
   var now = Date.now();
   if (now < nextWx) return;
   nextWx = now + 20 * 60000;
+  if (cfg.locAuto !== false && now > nextLoc) { nextLoc = now + 60 * 60000; autoLocate(function () { nextWx = 0; }); return; }
   var lat = cfg.lat || 34.7604, lon = cfg.lon || 127.6622;
-  runAsync('wxnow', "/usr/bin/curl -s -L --fail --max-time 15 " + q('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&current=temperature_2m,weather_code,is_day&timezone=Asia%2FSeoul'), function (out, code) {
+  runAsync('wxnow', "/usr/bin/curl -s -L --fail --max-time 15 " + q('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&current=temperature_2m,weather_code,is_day,precipitation,rain,showers,snowfall&timezone=Asia%2FSeoul'), function (out, code) {
     try {
       if (code !== 0) throw 0;
       var c = JSON.parse(out).current, wc = c.weather_code, t = c.temperature_2m, day = c.is_day === 1;
+      // 날씨 코드가 '흐림'이어도 실제로 비·눈이 내리면 그걸로
+      if ((c.snowfall || 0) > 0) wc = Math.max(wc, 71);
+      else if (((c.precipitation || 0) > 0 || (c.rain || 0) > 0 || (c.showers || 0) > 0) && wc < 51) wc = 61;
       var w = wc >= 95 ? 'storm' : (wc >= 51 && wc <= 67) || (wc >= 80 && wc <= 82) ? 'rain' : (wc >= 71 && wc <= 77) || wc === 85 || wc === 86 ? 'snow'
         : wc === 45 || wc === 48 ? 'fog' : t <= 3 ? 'cold' : wc === 3 ? 'cloud' : !day ? 'night' : t >= 28 ? 'hot' : 'clear';
       var old = wxNow; wxNow = w;
@@ -2584,15 +2602,16 @@ function wakeBrief() {
 function cityDialog() {
   app.activateIgnoringOtherApps(true);
   try {
-    var r = SA.displayDialog('날씨를 볼 지역 이름을 입력해 주세요. (예: 여수, 서울 강남, 부산)',
-      { defaultAnswer: cfg.city || '', buttons: ['취소', '저장'], defaultButton: '저장', cancelButton: '취소', withTitle: '대박 · 날씨 지역' });
+    var r = SA.displayDialog('날씨를 볼 지역 이름을 입력해 주세요. (예: 울진, 여수, 서울 강남)' + (cfg.locAuto !== false ? '\n지금: 자동 (지금 있는 곳)' : ''),
+      { defaultAnswer: cfg.city || '', buttons: ['취소', '자동 (지금 있는 곳)', '저장'], defaultButton: '저장', cancelButton: '취소', withTitle: '대박 · 날씨 지역' });
+    if (r.buttonReturned === '자동 (지금 있는 곳)') { cfg.locAuto = true; saveCfg(); nextLoc = 0; nextWx = 0; sayText('지금 있는 곳 찾아서 날씨 볼게!'); return; }
     var name = String(r.textReturned).trim(); if (!name) return;
     var tryName = function (nm, fallback) {
       runAsync('geo', curlGet('https://geocoding-api.open-meteo.com/v1/search?count=1&language=ko&name=' + encodeURIComponent(nm)), function (out) {
         var g = null; try { g = JSON.parse(out).results[0]; } catch (e) { }
         if (!g) { if (fallback) tryName(fallback, null); else sayText("'" + name + "'을(를) 못 찾았어. 시·군 이름으로 다시 해 줄래?"); return; }
-        cfg.city = name; cfg.lat = g.latitude; cfg.lon = g.longitude; saveCfg();
-        sayText(name + ' 날씨로 바꿨어!');
+        cfg.city = name; cfg.lat = g.latitude; cfg.lon = g.longitude; cfg.locAuto = false; saveCfg(); nextWx = 0;
+        sayText(name + " 날씨로 바꿨어! (자동으로 돌리려면 같은 메뉴에서 '자동')");
       });
     };
     tryName(name, name.indexOf(' ') > 0 ? name.split(' ')[0] : null);
