@@ -1,0 +1,36 @@
+{
+ "name": "대박이",
+ "identifier": "com.daebak.source",
+ "subtitle": "안전모 대박이",
+ "iconURL": "https://raw.githubusercontent.com/yhm821600-web/-/hyemin-updates/hyemin/ios/icon.png",
+ "tintColor": "#FFC72C",
+ "apps": [
+  {
+   "name": "대박이",
+   "bundleIdentifier": "com.daebak.app",
+   "developerName": "대박",
+   "subtitle": "다이나믹 아일랜드 대박이",
+   "localizedDescription": "날씨 따라 우산 쓰고, 15분마다 삽질·망치질·측량하며 다이나믹 아일랜드와 잠금화면, 홈 화면 위젯에서 한마디 하는 안전모 대박이.",
+   "iconURL": "https://raw.githubusercontent.com/yhm821600-web/-/hyemin-updates/hyemin/ios/icon.png",
+   "tintColor": "#FFC72C",
+   "versions": [
+    {
+     "version": "1.0",
+     "buildVersion": "1",
+     "date": "2026-12-08",
+     "size": 9006421,
+     "downloadURL": "https://github.com/yhm821600-web/-/releases/download/ios-latest/Daebak.ipa",
+     "minOSVersion": "16.2",
+     "localizedDescription": "첫 버전"
+    }
+   ],
+   "appPermissions": {
+    "entitlements": [],
+    "privacy": {
+     "NSLocationWhenInUseUsageDescription": "지금 있는 곳 날씨로 대박이 모습을 바꾸려고 위치를 써요."
+    }
+   }
+  }
+ ],
+ "news": []
+}
