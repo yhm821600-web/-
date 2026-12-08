@@ -547,7 +547,7 @@ function tryLocal(question, finish) {
 // 혜민 — 화면 아래쪽을 걸어 다니는 작은 주황색 데스크톱 펫 (macOS, JavaScript for Automation)
 ObjC.import('Cocoa');
 try { ObjC.import('CoreGraphics'); } catch (e) { }
-var VERSION = '6.9';
+var VERSION = '7.0';
 
 var W = 460, H = 250, PW = 84, PH = 84;
 var app = $.NSApplication.sharedApplication;
@@ -745,6 +745,7 @@ ObjC.registerSubclass({
     'outPink:': { types: ['void', ['id']], implementation: function () { setOutfit('pink'); } },
     'outHood:': { types: ['void', ['id']], implementation: function () { setOutfit('hood'); } },
     'outDaily:': { types: ['void', ['id']], implementation: function () { setOutfit('daily'); } },
+    'digNow:': { types: ['void', ['id']], implementation: function () { forceDig(); } },
     'charDog:': { types: ['void', ['id']], implementation: function () { setChar('dog'); } },
     'charGecko:': { types: ['void', ['id']], implementation: function () { setChar('gecko'); } },
     'fixOn:': { types: ['void', ['id']], implementation: function () { setFixed(true); } },
@@ -778,6 +779,7 @@ miProjects.setSubmenu(projMenu); petMenu.addItem(miProjects);
 var miSleep = item('잠자기', 'sleep:'); petMenu.addItem(miSleep);
 var charMenu = $.NSMenu.alloc.initWithTitle('캐릭터'), miCharItem = item('캐릭터', null);
 var miDog = item('강아지 · 대박이', 'charDog:'), miGecko = item('도마뱀 · 혜민이', 'charGecko:');
+petMenu.addItem(item('삽질 시키기', 'digNow:'));
 charMenu.addItem(miDog); charMenu.addItem(miGecko); charMenu.addItem($.NSMenuItem.separatorItem);
 var OUTFITS = [['safety', '안전모·형광조끼', 'outSafety:'], ['pink', '분홍 털옷', 'outPink:'], ['hood', '파란 후드티', 'outHood:'], ['daily', '매일 바꿔 입기', 'outDaily:']], miOutfits = [];
 OUTFITS.forEach(function (o) { var mi = item('대박이 옷: ' + o[1], o[2]); miOutfits.push([o[0], mi]); charMenu.addItem(mi); }); miCharItem.setSubmenu(charMenu); petMenu.addItem(miCharItem);
@@ -1127,7 +1129,8 @@ function drawDog(ox, oy, k, o) {
   restore();
   if (o.wx === 'snow' || o.wx === 'cold') wxScarf(o.swayT);
   wxFx(o.wx || '', o.swayT);
-  if (!o.climb && dogOutfit === 'safety') { var sw2 = Math.sin(o.swayT * 2) * 2; crowbar(80, 100, 98 + sw2, 4, 1); gripPaw(89 + sw2 * 0.5, 56, PINK_D); }
+  if (!o.climb && o.dig >= 0) digScene(o.dig, o.digN || 0, PINK_D);
+  else if (!o.climb && dogOutfit === 'safety') { var sw2 = Math.sin(o.swayT * 2) * 2; shovel(99 + sw2, -8, 82, 106, false); gripPaw(92 + sw2 * 0.5, 44, PINK_D); }
   if (o.climb) climbPaws(cl, o.walking, o.swayT, o.wallRight, FUR, FUR_S, PINK_D, DINK);
   restore();
 }
@@ -1179,6 +1182,43 @@ function crowbar(x0, y0, x1, y1, side) {
   strokeLine([[x0 + nx * 1.2 + dx * 6, y0 + ny * 1.2 + dy * 6], [x1 + nx * 1.2 - dx * 4, y1 + ny * 1.2 - dy * 4]], 1.3, col(255, 170, 170, 0.63));
   var st = col(200, 205, 210);
   strokeLine([h3, [h3[0] - dx * 4 + nx * 1.5, h3[1] - dy * 4 + ny * 1.5]], 2.2, st); strokeLine([ch, [ch[0] - dx * 3, ch[1] - dy * 3]], 2.2, st);
+}
+// 삽: 나무 자루 + D손잡이 + 은색 삽날
+function shovel(tx, ty, bx, by, dirt) {
+  var dx = bx - tx, dy = by - ty, L = Math.sqrt(dx * dx + dy * dy); dx /= L; dy /= L;
+  var nx = -dy, ny = dx, sx = bx - dx * 30, sy = by - dy * 30;
+  var c1 = [tx - nx * 6, ty - ny * 6], c2 = [tx + nx * 6, ty + ny * 6];
+  strokeLine([[tx, ty], c1, [c1[0] - dx * 9, c1[1] - dy * 9], [c2[0] - dx * 9, c2[1] - dy * 9], c2, [tx, ty]], 3.2, col(40, 34, 30));
+  strokeLine([[tx, ty], [sx, sy]], 7.5, col(90, 60, 30)); strokeLine([[tx, ty], [sx, sy]], 5, col(205, 150, 85));
+  strokeLine([[tx + nx, ty + ny], [sx + nx - dx * 3, sy + ny - dy * 3]], 1.2, col(255, 225, 180, 0.59));
+  var p = $.NSBezierPath.bezierPath;
+  p.moveToPoint(pt(sx + nx * 5, sy + ny * 5)); p.lineToPoint(pt(sx + nx * 13 + dx * 4, sy + ny * 13 + dy * 4));
+  p.curveToPointControlPoint1ControlPoint2(pt(bx, by), pt(sx + nx * 13 + dx * 20, sy + ny * 13 + dy * 20), pt(bx + nx * 4 - dx * 3, by + ny * 4 - dy * 3));
+  p.curveToPointControlPoint1ControlPoint2(pt(sx - nx * 13 + dx * 4, sy - ny * 13 + dy * 4), pt(bx - nx * 4 - dx * 3, by - ny * 4 - dy * 3), pt(sx - nx * 13 + dx * 20, sy - ny * 13 + dy * 20));
+  p.lineToPoint(pt(sx - nx * 5, sy - ny * 5)); p.closePath;
+  col(178, 184, 192).setFill; p.fill; p.setLineWidth(1.6); col(70, 75, 85).setStroke; p.stroke;
+  oval(sx - 5, sy - 5, 10, 10, col(90, 95, 105));
+  strokeLine([[sx + nx * 7 + dx * 8, sy + ny * 7 + dy * 8], [sx + nx * 4 + dx * 22, sy + ny * 4 + dy * 22]], 1.5, col(255, 255, 255, 0.75));
+  if (dirt) { var cx = sx + dx * 15, cy = sy + dy * 15; oval(cx - 8 - ny * 3, cy - 6 + nx * 3, 16, 10, col(140, 95, 55)); oval(cx - 4 - ny * 5, cy - 7 + nx * 5, 8, 6, col(110, 72, 40)); }
+}
+function ease(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+// 삽질: 푹 찌르기 → 흙 퍼 올리기 → 휙 던지기
+function digScene(p, n, PINK_D) {
+  var tx, ty, bx, by, dirt = false, t;
+  if (p < 0.35) { t = ease(p / 0.35); tx = lerp(94, 86, t); ty = lerp(10, 28, t); bx = lerp(64, 57, t); by = lerp(86, 108, t); }
+  else if (p < 0.65) { t = ease((p - 0.35) / 0.3); tx = lerp(86, 98, t); ty = lerp(28, 18, t); bx = lerp(57, 32, t); by = lerp(108, 84, t); dirt = true; }
+  else { t = ease((p - 0.65) / 0.35); tx = lerp(98, 94, t); ty = lerp(18, 10, t); bx = lerp(32, 64, t); by = lerp(84, 86, t); dirt = t < 0.25; }
+  oval(47, 101, 22, 6, col(90, 60, 35));
+  var pile = Math.min(4, n + (p > 0.8 ? 1 : 0));
+  if (pile > 0) { var w = 12 + pile * 6, h = 5 + pile * 3; epie(18, 101, w / 2, h, 180, 180, col(140, 95, 55)); oval(16 - w / 4, 101 - h * 0.8, w / 3, h * 0.5, col(165, 118, 72)); }
+  if (p > 0.68 && p < 0.98) {
+    var tt = (p - 0.68) / 0.3;
+    for (var i = 0; i < 6; i++) { var fx = 34 + (-38 - i * 5) * tt, fy = 80 + (-30 + i * 4) * tt + 70 * tt * tt, r = 2.5 + i % 3; oval(fx - r, fy - r, r * 2, r * 2, col(130, 88, 50)); }
+  }
+  shovel(tx, ty, bx, by, dirt);
+  gripPaw(lerp(tx, bx, 0.18), lerp(ty, by, 0.18), PINK_D); gripPaw(lerp(tx, bx, 0.5), lerp(ty, by, 0.5), PINK_D);
+  if (n >= 1) oval(14, 20 + (p * 20 % 10), 4, 6, col(120, 190, 255, 0.75));
 }
 function gripPaw(cx, cy, PINK_D) {
   var ol = col(190, 178, 168);
@@ -1318,7 +1358,7 @@ function climbPaws(cl, walking, swayT, wallRight, FUR, FUR_S, PINK_D, DINK) {
     if (wallRight) { lx = -2 + wave * 3; ly = 30; lr = -35 + wave * 25; }
     else { rx = 102 - wave * 3; ry = 30; rr = 35 - wave * 25; }
   }
-  if (dogOutfit === 'safety') { if (wallRight) crowbar(lx + 4, ly + 34, lx - 8, ly - 34, -1); else crowbar(rx - 4, ry + 34, rx + 8, ry - 34, 1); }
+  if (dogOutfit === 'safety') { if (wallRight) shovel(lx - 6, ly - 30, lx + 6, ly + 44, false); else shovel(rx + 6, ry - 30, rx - 6, ry + 44, false); }
   dogPaw(lx, ly, lr, true, FUR, FUR_S, PINK_D, DINK, 1);
   dogPaw(rx, ry, rr, true, FUR, FUR_S, PINK_D, DINK, 1);
 }
@@ -1329,6 +1369,7 @@ function dogMood() {
   if (moodTemp && Date.now() < moodUntil) return moodTemp;
   if (notice > 0 || dragging) return 'surprise';
   if (typeof prank !== 'undefined' && prank) {
+    if (prank === 'dig') return digP < 0.35 ? 'squint' : digP < 0.65 ? 'pant' : 'happy';
     if (prank === 'bored') return 'sad';
     if (prank === 'sneeze') return 'squint';
     if (prank === 'chase' || prank === 'dash' || prank === 'peek') return 'pant';
@@ -1345,10 +1386,10 @@ function drawPet(px, py, blink, talking, sleeping) {
   var ox = petLocalX + lean + offX + shake, oy = petLocalY - jumpY - hop;
   if (walking) oy += Math.sin(walkT * 18) * 0.8 * k;
   if (cfg.character !== 'gecko') {
-    var fr = px > 1.2, climb = !cfg.fixed && !dragging, wallRight = x + PW / 2 > vf.origin.x + vf.size.width / 2;
+    var digging = prank === 'dig' && digP >= 0, fr = px > 1.2, climb = !cfg.fixed && !dragging && !digging, wallRight = x + PW / 2 > vf.origin.x + vf.size.width / 2;
     bodyC = climb ? { x: ox + 50 * k, y: oy + 48 * k, rx: 46 * k, ry: 52 * k } : { x: ox + 50 * k, y: oy + 50 * k, rx: 42 * k, ry: 50 * k };
     dogOutfit = curOutfit();
-    drawDog(ox, oy, k, { walking: walking, walkT: walkT, swayT: swayT, stretch: jumpV > 0, blink: blink, px: px, py: py, talking: talking, sleeping: sleeping, tongue: tongue, wink: wink, spin: spin, facingRight: climb ? false : fr, mood: dogMood(), climb: climb, wallRight: wallRight, wx: wxNow });
+    drawDog(ox, oy, k, { walking: walking, walkT: walkT, swayT: swayT, stretch: jumpV > 0, blink: blink, px: px, py: py, talking: talking, sleeping: sleeping, tongue: tongue, wink: wink, spin: spin, facingRight: climb ? false : fr, mood: dogMood(), climb: climb, wallRight: wallRight, wx: wxNow, dig: digging ? digP : -1, digN: digN });
     return { ox: ox, oy: oy, k: k };
   }
   bodyC = { x: ox + 50 * k, y: oy + 46 * k, rx: 23 * k, ry: 37 * k };
@@ -1908,6 +1949,7 @@ var BORED = ['심심해~ 누가 나랑 놀아 줄 사람?', '아무도 안 보�
 function startPrank(m, md, minY, maxY) {
   var right = vf.origin.x + vf.size.width, atEdge = x > right - PW - 30;
   var kinds = cfg.fixed ? ['tongue', 'wink', 'spin', 'sneeze', 'bored'] : ['dash', 'tongue', 'wink', 'spin', 'slip', 'sneeze', 'bored'];
+  if (cfg.character !== 'gecko' && curOutfit() === 'safety') kinds.push('dig', 'dig');
   if (!cfg.fixed && atEdge) kinds.push('peek', 'peek');
   if (!cfg.fixed && Math.abs(m.x - x) < 520) kinds.push('chase');
   prank = kinds[Math.floor(Math.random() * kinds.length)];
@@ -1922,11 +1964,20 @@ function startPrank(m, md, minY, maxY) {
     case 'wink': sayText(pick(['찡긋! 나 귀엽지?', '비밀인데… 나 오늘 기분 좋아!'])); break;
     case 'spin': sayText('빙글빙글~ 어지러워!'); break;
     case 'sneeze': sayText('에… 에… 에취!'); break;
+    case 'dig': sayText(pick(['영차! 삽질 시작!', '여기 좀 파 볼까? 영차영차!', '터파기 작업 들어갑니다!'])); break;
     case 'chase': sayText('마우스 잡으러 간다!'); break;
     case 'bored': sayText(pick(BORED)); break;
   }
 }
-function endPrank() { prank = null; offX = 0; spin = 0; shake = 0; tongue = false; wink = false; pause = 1.2; }
+var digP = -1, digN = 0;
+function forceDig() {
+  if (cfg.character === 'gecko') setChar('dog');
+  if (curOutfit() !== 'safety') { cfg.outfit = 'safety'; saveCfg(); syncMenu(); }
+  endPrank(); bubble = null;
+  prank = 'dig'; prankT = 0; digP = 0; digN = 0; nextPrank = Date.now() + (40 + Math.random() * 60) * 1000;
+  sayText('삽 들고 출동! 영차영차!');
+}
+function endPrank() { prank = null; digP = -1; offX = 0; spin = 0; shake = 0; tongue = false; wink = false; pause = 1.2; }
 function prankStep(dt, m, md, minY, maxY) {
   prankT += dt;
   var speed = 0;
@@ -1942,6 +1993,10 @@ function prankStep(dt, m, md, minY, maxY) {
     case 'tongue': tongue = prankT < 2.6; if (prankT > 2.6) endPrank(); break;
     case 'wink': wink = prankT < 1.3; if (prankT > 1.3) endPrank(); break;
     case 'spin': spin = Math.min(360, prankT / 0.9 * 360); if (prankT > 0.9) endPrank(); break;
+    case 'dig':
+      digP = (prankT % 1.5) / 1.5; digN = Math.floor(prankT / 1.5);
+      if (prankT > 4.5) { digP = -1; sayText(pick(['휴~ 다 팠다!', '삽질 끝! 허리 펴자~', '작업 완료! 안전하게!'])); endPrank(); }
+      break;
     case 'sneeze': shake = prankT > 0.5 && prankT < 1 ? Math.sin(prankT * 90) * 4 : 0; if (prankT > 1.1) endPrank(); break;
     case 'chase':
       targetY = Math.max(minY, Math.min(maxY, md - PH / 2));
